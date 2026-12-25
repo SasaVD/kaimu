@@ -13,7 +13,8 @@
   var sources = new WeakMap();
   function record(el) {
     var file = el.getAttribute("data-astro-source-file");
-    if (file) sources.set(el, { file: file, loc: el.getAttribute("data-astro-source-loc") || "" });
+    // Library components are not the user's to edit; use what contains them.
+    if (file && !/[\\/]node_modules[\\/]/.test(file)) sources.set(el, { file: file, loc: el.getAttribute("data-astro-source-loc") || "" });
   }
   new MutationObserver(function (records) {
     records.forEach(function (r) {
@@ -29,9 +30,34 @@
 
   // Nearest element with a known source; the element itself when none has one.
   function pickable(target) {
-    if (!target || target.nodeType !== 1 || target.tagName === "ASTRO-DEV-TOOLBAR") return null;
     for (var el = target; el; el = el.parentElement) if (sources.has(el)) return el;
     return target;
+  }
+  function isPage(target) {
+    return target && target.nodeType === 1 && target.tagName !== "ASTRO-DEV-TOOLBAR";
+  }
+
+  // Rules that apply to the element, with the source file Vite recorded.
+  function matchingRules(el) {
+    var out = [];
+    function walk(rules, file) {
+      for (var i = 0; i < rules.length && out.length < 200; i++) {
+        var rule = rules[i];
+        if (rule.selectorText === undefined) {
+          if (rule.cssRules) walk(rule.cssRules, file);
+          continue;
+        }
+        try {
+          if (el.matches(rule.selectorText)) out.push({ file: file, selector: rule.selectorText });
+        } catch (_) { /* selector this browser cannot match */ }
+      }
+    }
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var node = document.styleSheets[i].ownerNode;
+      var id = node && node.getAttribute && node.getAttribute("data-vite-dev-id");
+      if (id) walk(document.styleSheets[i].cssRules, id.split("?")[0]);
+    }
+    return out;
   }
 
   function draw(el) {
@@ -51,7 +77,8 @@
   }
 
   function swallow(e) { e.preventDefault(); e.stopImmediatePropagation(); }
-  function onMove(e) { draw(pickable(e.target)); }
+  // Outline exactly what was hit, even when its source is a parent's.
+  function onMove(e) { draw(isPage(e.target) ? e.target : null); }
   function onScroll() { if (current) draw(current); }
   function onKey(e) {
     if (e.key !== "Escape") return;
@@ -61,8 +88,9 @@
   }
   function onClick(e) {
     swallow(e);
-    var el = pickable(e.target);
-    if (!el) return;
+    if (!isPage(e.target)) return;
+    var hit = e.target, el = pickable(hit);
+    var css = matchingRules(hit);
     var source = sources.get(el);
     stop();
     window.parent.postMessage({
@@ -72,6 +100,8 @@
       tag: el.tagName.toLowerCase(),
       className: (el.getAttribute("class") || "").slice(0, 1000),
       text: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200),
+      inner: hit === el ? null : { tag: hit.tagName.toLowerCase(), alt: hit.getAttribute("alt") || "" },
+      css: css,
     }, host);
   }
 

@@ -1133,6 +1133,7 @@ app.manage(Mutex::new(None::<fs::env_probe::EnvInventory>));
             net::ai_http_request,
             net::ai_http_stream,
             modules::preview_proxy::preview_proxy_start,
+            modules::web_edit::web_write_if_unchanged,
             modules::radio_proxy::radio_proxy_start,
             modules::radio_proxy::radio_proxy_stop,
             modules::radio_proxy::radio_now_playing,

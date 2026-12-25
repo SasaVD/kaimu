@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { native } from "@/modules/ai/lib/native";
 import { useChatStore } from "@/modules/ai/store/chatStore";
 import { useProjectRuntime } from "@/modules/workspace/runtimeContext";
-import { describeElement, parsePickedElement } from "./elementContext";
+import { describeElement, parsePickedElement, type PickedElement } from "./elementContext";
+
+/** What a click does: hand the element to the agent, or open the editor. */
+export type PickMode = "agent" | "edit";
 
 /** Port of a dev server the proxy can stand in front of, else null. */
 export function localDevPort(url: string): number | null {
@@ -37,13 +40,23 @@ export function useElementPicker(url: string, frame: RefObject<HTMLIFrameElement
   const attachSelection = useChatStore((s) => s.attachSelection);
   const target = localDevPort(url);
   const [proxy, setProxy] = useState<{ target: number; port: number } | null>(null);
-  const [active, setActive] = useState(false);
+  const [mode, setMode] = useState<PickMode | null>(null);
+  const [editing, setEditing] = useState<PickedElement | null>(null);
+  const active = mode !== null;
   const [error, setError] = useState<string | null>(null);
 
   const frameUrl = proxy && proxy.target === target ? withPort(url, proxy.port) : url;
   const proxied = frameUrl !== url;
-  const activeRef = useRef(active);
-  activeRef.current = active;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  const sendToAgent = useCallback(
+    (picked: PickedElement, text?: string | null) => {
+      if (text) attachSelection(text, "preview");
+      else void describeElement(picked, root, native).then((t) => attachSelection(t, "preview"));
+    },
+    [attachSelection, root],
+  );
 
   const tellPage = useCallback(
     (on: boolean) => {
@@ -57,7 +70,10 @@ export function useElementPicker(url: string, frame: RefObject<HTMLIFrameElement
   );
 
   useEffect(() => tellPage(active), [active, tellPage]);
-  useEffect(() => setActive(false), [url]);
+  useEffect(() => {
+    setMode(null);
+    setEditing(null);
+  }, [url]);
 
   // The page handles Escape itself, but only once it has keyboard focus. After
   // the toolbar click the focus is still here.
@@ -67,7 +83,7 @@ export function useElementPicker(url: string, frame: RefObject<HTMLIFrameElement
       if (!cancelsPicking(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      setActive(false);
+      setMode(null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -80,38 +96,49 @@ export function useElementPicker(url: string, frame: RefObject<HTMLIFrameElement
       if (e.source !== frame.current?.contentWindow || e.origin !== origin) return;
       const type = (e.data as { type?: unknown } | null)?.type;
       if (type === "kaimu:ready") {
-        if (activeRef.current) tellPage(true);
+        if (modeRef.current) tellPage(true);
       } else if (type === "kaimu:pick-cancel") {
-        setActive(false);
-      } else if (type === "kaimu:picked" && activeRef.current) {
-        setActive(false);
+        setMode(null);
+      } else if (type === "kaimu:picked" && modeRef.current) {
+        const wanted = modeRef.current;
+        setMode(null);
         const picked = parsePickedElement(e.data);
-        if (picked) {
-          void describeElement(picked, root, native).then((text) =>
-            attachSelection(text, "preview"),
-          );
-        }
+        if (!picked) return;
+        if (wanted === "edit") setEditing(picked);
+        else sendToAgent(picked);
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [attachSelection, frame, frameUrl, proxied, root, tellPage]);
+  }, [frame, frameUrl, proxied, sendToAgent, tellPage]);
 
-  const toggle = useCallback(async () => {
+  const toggle = useCallback(async (next: PickMode) => {
     if (target === null) return;
-    if (activeRef.current) {
-      setActive(false);
+    if (modeRef.current === next) {
+      setMode(null);
       return;
     }
     try {
       const port = await invoke<number>("preview_proxy_start", { port: target });
       setProxy({ target, port });
       setError(null);
-      setActive(true);
+      setMode(next);
     } catch (e) {
       setError(`Element picker could not start: ${String(e)}`);
     }
   }, [target]);
 
-  return { available: target !== null, active, error, frameUrl, toggle };
+  const closeEditor = useCallback(() => setEditing(null), []);
+
+  return {
+    available: target !== null,
+    mode,
+    error,
+    frameUrl,
+    toggle,
+    root,
+    editing,
+    closeEditor,
+    sendToAgent,
+  };
 }

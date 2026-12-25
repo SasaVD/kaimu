@@ -15,6 +15,7 @@ pub mod mcp_oauth;
 pub mod memochain;
 pub mod net;
 pub mod preview_proxy;
+pub mod web_edit;
 pub mod pty;
 pub mod radio_proxy;
 pub mod reflex;

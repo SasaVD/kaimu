@@ -1,4 +1,5 @@
 import type { NativeClient } from "@/modules/ai/lib/native";
+import { lineAt, locateTag } from "./markup";
 
 /** What `pick.js` reports. It comes from the previewed page: untrusted. */
 export type PickedElement = {
@@ -7,12 +8,19 @@ export type PickedElement = {
   tag: string;
   className: string;
   text: string;
+  /** What was clicked, when only a parent of it has a source position. */
+  inner: { tag: string; alt: string } | null;
+  /** CSS rules applying to the clicked element, with their source files. */
+  css: { file: string; selector: string }[];
 };
+
+const isTag = (v: unknown): v is string => typeof v === "string" && /^[a-z][\w.:-]{0,60}$/i.test(v);
 
 export function parsePickedElement(data: unknown): PickedElement | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
-  if (typeof d.tag !== "string" || !/^[a-z][\w.:-]{0,60}$/i.test(d.tag)) return null;
+  if (!isTag(d.tag)) return null;
+  const inner = d.inner as Record<string, unknown> | null | undefined;
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
   return {
     file: str(d.file, 4096) || null,
@@ -20,6 +28,11 @@ export function parsePickedElement(data: unknown): PickedElement | null {
     tag: d.tag,
     className: str(d.className, 1000),
     text: str(d.text, 200),
+    inner: inner && isTag(inner.tag) ? { tag: inner.tag, alt: str(inner.alt, 1000) } : null,
+    css: (Array.isArray(d.css) ? d.css : []).slice(0, 200).flatMap((r: Record<string, unknown> | null) => {
+      const rule = { file: str(r?.file, 4096), selector: str(r?.selector, 2000) };
+      return rule.file && rule.selector ? [rule] : [];
+    }),
   };
 }
 
@@ -33,24 +46,8 @@ export function relativeToRoot(file: string, root: string): string | null {
   return rel.split("/").includes("..") ? null : rel;
 }
 
-/**
- * Line where the element's tag opens. Astro reports the END of the opening tag,
- * which is lines away when attributes wrap, so search back from there.
- */
-export function openingLine(source: string, loc: string, tag: string): number | null {
-  const [line, column] = loc.split(":").map(Number);
-  const lines = source.split("\n");
-  if (!Number.isInteger(line) || line < 1 || line > lines.length) return null;
-  const before = [
-    ...lines.slice(0, line - 1),
-    lines[line - 1].slice(0, Number.isInteger(column) ? column - 1 : undefined),
-  ].join("\n");
-  const name = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  let start = -1;
-  for (const m of before.matchAll(new RegExp(`<${name}(?=[\\s/>]|$)`, "gi"))) start = m.index;
-  // A dynamic tag (`<Tag>`) renders under another name: keep Astro's line.
-  return start < 0 ? line : before.slice(0, start).split("\n").length;
-}
+/** Page text must not be able to close the <selection> block it sits in. */
+export const clean = (s: string) => s.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
 
 /** The text attached to the agent's composer for a picked element. */
 export async function describeElement(
@@ -64,20 +61,25 @@ export async function describeElement(
     let line: number | null = null;
     try {
       const file = await client.readFile(`${root!.replace(/[\\/]+$/, "")}/${rel}`);
-      if (file.kind === "text" && picked.loc) line = openingLine(file.content, picked.loc, picked.tag);
+      if (file.kind === "text" && picked.loc) {
+        const tag = locateTag(file.content, picked.loc, picked.tag);
+        // No exact match (a dynamic tag, or an edit since the page loaded):
+        // the reported line is still the best hint.
+        line = tag ? lineAt(file.content, tag.start) : parseInt(picked.loc, 10) || null;
+      }
     } catch {
       // Unreadable right now; the path alone is still useful.
     }
     where = `source: ${rel}${line ? `:${line}` : ""}`;
   }
-  // Page text must not be able to close the <selection> block it sits in.
-  const clean = (s: string) => s.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
   return [
     "Element picked in the live preview",
     where,
     `tag: ${picked.tag}`,
     picked.className && `class: ${clean(picked.className)}`,
     picked.text && `text: ${clean(picked.text)}`,
+    picked.inner &&
+      `clicked: ${picked.inner.tag} inside it${picked.inner.alt ? ` (alt: ${clean(picked.inner.alt)})` : ""}`,
   ]
     .filter(Boolean)
     .join("\n");

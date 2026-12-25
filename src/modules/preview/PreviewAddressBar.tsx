@@ -8,6 +8,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { native } from "@/modules/ai/lib/native";
+import type { PickMode } from "@/modules/web-studio/useElementPicker";
+import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import CursorMagicSelection02Icon from "@hugeicons/core-free-icons/CursorMagicSelection02Icon";
 import ArrowReloadHorizontalIcon from "@hugeicons/core-free-icons/ArrowReloadHorizontalIcon";
 import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
@@ -50,6 +52,11 @@ const PORT_PRESETS: readonly PortPreset[] = [
   { port: 11434, label: "Ollama", hint: "ollama api" },
 ];
 
+const PICK_BUTTONS = [
+  { mode: "agent", label: "Pick an element for the agent", icon: CursorMagicSelection02Icon },
+  { mode: "edit", label: "Edit an element", icon: PencilEdit02Icon },
+] as const;
+
 export type PreviewAddressBarHandle = {
   focus: () => void;
 };
@@ -61,9 +68,9 @@ type Props = {
   onClose?: () => void;
   picker?: {
     available: boolean;
-    active: boolean;
+    mode: PickMode | null;
     error: string | null;
-    toggle: () => void;
+    toggle: (mode: PickMode) => void;
   };
 };
 
@@ -235,24 +242,26 @@ export const PreviewAddressBar = forwardRef<PreviewAddressBarHandle, Props>(
             }}
           />
         </div>
-        {picker?.available && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => picker.toggle()}
-            aria-pressed={picker.active}
-            aria-label="Pick an element for the agent"
-            title={picker.error ?? "Pick an element for the agent (Esc to cancel)"}
-            className={cn(
-              "size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
-              picker.active && "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary",
-              picker.error && "text-destructive",
-            )}
-          >
-            <HugeiconsIcon icon={CursorMagicSelection02Icon} size={14} strokeWidth={1.75} />
-          </Button>
-        )}
+        {picker?.available &&
+          PICK_BUTTONS.map(({ mode, label, icon }) => (
+            <Button
+              key={mode}
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => picker.toggle(mode)}
+              aria-pressed={picker.mode === mode}
+              aria-label={label}
+              title={picker.error ?? `${label} (Esc to cancel)`}
+              className={cn(
+                "size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
+                picker.mode === mode && "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary",
+                picker.error && "text-destructive",
+              )}
+            >
+              <HugeiconsIcon icon={icon} size={14} strokeWidth={1.75} />
+            </Button>
+          ))}
         {serverHandle !== null && (
           <Button
             type="button"

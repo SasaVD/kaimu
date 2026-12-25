@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { NativeClient } from "@/modules/ai/lib/native";
 import {
   describeElement,
-  openingLine,
   parsePickedElement,
   relativeToRoot,
   type PickedElement,
@@ -26,28 +25,13 @@ const picked: PickedElement = {
   tag: "section",
   className: "py-16",
   text: "One Two",
+  inner: null,
+  css: [],
 };
 
 const client = (readFile: unknown) =>
   ({ readFile }) as unknown as Pick<NativeClient, "readFile">;
 const reads = client(async () => ({ kind: "text", content: page }));
-
-describe("openingLine", () => {
-  it("walks back from the end of a wrapped tag to its start", () => {
-    expect(openingLine(page, "6:4", "section")).toBe(4);
-  });
-  it("keeps the reported line for one-line and dynamic tags", () => {
-    expect(openingLine(page, "7:8", "p")).toBe(7);
-    expect(openingLine(page, "6:4", "article")).toBe(6);
-  });
-  it("does not confuse a tag with a longer one", () => {
-    expect(openingLine("<p>\n<pre>\nx", "2:6", "p")).toBe(1);
-  });
-  it("rejects positions outside the file", () => {
-    expect(openingLine(page, "99:1", "p")).toBeNull();
-    expect(openingLine(page, "junk", "p")).toBeNull();
-  });
-});
 
 describe("relativeToRoot", () => {
   it("accepts only files inside the project", () => {
@@ -61,6 +45,16 @@ describe("describeElement", () => {
   it("gives the agent the file and opening line", async () => {
     expect(await describeElement(picked, "/site", reads)).toBe(
       "Element picked in the live preview\nsource: src/pages/index.astro:4\ntag: section\nclass: py-16\ntext: One Two",
+    );
+  });
+  it("keeps the reported line when the tag no longer fits", async () => {
+    const out = await describeElement({ ...picked, tag: "article" }, "/site", reads);
+    expect(out).toContain("source: src/pages/index.astro:6\n");
+  });
+  it("says what was clicked when only a parent has a position", async () => {
+    const inner = { tag: "img", alt: "Hero" };
+    expect(await describeElement({ ...picked, inner }, "/site", reads)).toContain(
+      "clicked: img inside it (alt: Hero)",
     );
   });
   it("never reads or names a file outside the project", async () => {
@@ -87,6 +81,11 @@ describe("parsePickedElement", () => {
     expect(parsePickedElement({ tag: "p", text: "x".repeat(900), file: 3 })).toMatchObject({
       file: null,
       text: "x".repeat(200),
+      inner: null,
+      css: [],
     });
+    expect(
+      parsePickedElement({ tag: "p", css: [null, { file: "/a.css" }, { file: "/a.css", selector: ".b" }] })?.css,
+    ).toEqual([{ file: "/a.css", selector: ".b" }]);
   });
 });

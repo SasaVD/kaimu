@@ -13,6 +13,7 @@ import {
   PreviewAddressBar,
   type PreviewAddressBarHandle,
 } from "./PreviewAddressBar";
+import { ElementEditor } from "@/modules/web-studio/ElementEditor";
 import { useElementPicker } from "@/modules/web-studio/useElementPicker";
 
 export type PreviewPaneHandle = {
@@ -181,11 +182,12 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(
             </span>
           </div>
         ) : null}
+        <div className="flex min-h-0 flex-1">
         <div
           className={
             url
-              ? "relative min-h-0 flex-1 bg-white"
-              : "relative min-h-0 flex-1 bg-background"
+              ? "relative min-w-0 flex-1 bg-white"
+              : "relative min-w-0 flex-1 bg-background"
           }
         >
           {schemeBlocked ? (
@@ -243,6 +245,15 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(
           ) : (
             <EmptyState />
           )}
+        </div>
+        {picker.editing ? (
+          <ElementEditor
+            picked={picker.editing}
+            root={picker.root}
+            onAskAgent={(current) => picker.editing && picker.sendToAgent(picker.editing, current)}
+            onClose={picker.closeEditor}
+          />
+        ) : null}
         </div>
       </div>
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDevPort, withPort } from "./useElementPicker";
+import { cancelsPicking, localDevPort, withPort } from "./useElementPicker";
 
 describe("element picker URLs", () => {
   it("serves local http dev servers only", () => {
@@ -12,5 +12,13 @@ describe("element picker URLs", () => {
   });
   it("keeps path and query when moving to the proxy port", () => {
     expect(withPort("http://localhost:4321/a?b=1#c", 5000)).toBe("http://localhost:5000/a?b=1#c");
+  });
+});
+
+describe("cancelsPicking", () => {
+  it("reacts to Escape only, and not during text composition", () => {
+    expect(cancelsPicking({ key: "Escape", isComposing: false })).toBe(true);
+    expect(cancelsPicking({ key: "Escape", isComposing: true })).toBe(false);
+    expect(cancelsPicking({ key: "Enter", isComposing: false })).toBe(false);
   });
 });

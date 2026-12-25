@@ -22,6 +22,11 @@ export function withPort(url: string, port: number): string {
   return u.toString();
 }
 
+/** Escape cancels, except while it is closing an input-method popup. */
+export function cancelsPicking(e: Pick<KeyboardEvent, "key" | "isComposing">): boolean {
+  return e.key === "Escape" && !e.isComposing;
+}
+
 /**
  * Click an element in the preview, get it attached to the agent's composer.
  * The page is served through the preview proxy only once the picker has been
@@ -53,6 +58,20 @@ export function useElementPicker(url: string, frame: RefObject<HTMLIFrameElement
 
   useEffect(() => tellPage(active), [active, tellPage]);
   useEffect(() => setActive(false), [url]);
+
+  // The page handles Escape itself, but only once it has keyboard focus. After
+  // the toolbar click the focus is still here.
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!cancelsPicking(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setActive(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [active]);
 
   useEffect(() => {
     if (!proxied) return;

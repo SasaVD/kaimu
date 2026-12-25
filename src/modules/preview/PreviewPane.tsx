@@ -13,6 +13,7 @@ import {
   PreviewAddressBar,
   type PreviewAddressBarHandle,
 } from "./PreviewAddressBar";
+import { useElementPicker } from "@/modules/web-studio/useElementPicker";
 
 export type PreviewPaneHandle = {
   reload: () => void;
@@ -80,6 +81,8 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(
     const [loaded, setLoaded] = useState(visible);
     const [phase, setPhase] = useState<WaitPhase>({ kind: "mount" });
     const addressRef = useRef<PreviewAddressBarHandle>(null);
+    const frameRef = useRef<HTMLIFrameElement>(null);
+    const picker = useElementPicker(url, frameRef);
 
     useEffect(() => {
       if (visible) {
@@ -144,7 +147,7 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(
     // full access to the webview's __TAURI__ IPC. Anything not http(s) is
     // rendered as a blocked notice instead of a frame.
     const safeUrl = /^https?:\/\//i.test(url) ? url : "";
-    const iframeSrc = safeUrl;
+    const iframeSrc = safeUrl && picker.frameUrl;
     const schemeBlocked = !!url && !safeUrl;
     const showXfoHint = safeUrl ? !isLocalUrl(safeUrl) : false;
 
@@ -162,6 +165,7 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(
           onSubmit={onUrlChange}
           onReload={() => setNonce((n) => n + 1)}
           onClose={onClose}
+          picker={picker}
         />
         {showXfoHint ? (
           <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/60 bg-amber-500/8 px-3 text-[11px] text-amber-600 dark:text-amber-400">
@@ -212,6 +216,7 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(
                 />
               ) : (
                 <iframe
+                ref={frameRef}
                 key={`${iframeSrc}#${nonce}`}
                 src={iframeSrc}
                 title="Preview"

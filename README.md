@@ -16,7 +16,7 @@ composition, spacing rules, and motion states.
 | Runs next to an installed KAI, with separate data, keychain entries and settings | done |
 | `KAIMU.md` design rules reach API models and subscription CLIs | done |
 | `kaimu <folder>` opens a project | done |
-| Click an element in the Astro preview, and the agent gets its file and line | planned |
+| Click an element in the Astro preview, and the agent gets its file and line | done |
 | Edit Tailwind classes, CSS values, text and images directly | planned |
 | Review and apply changes from agents working in isolated copies | planned |
 | Webflow projects: staging preview, with the agent working over MCP | planned |

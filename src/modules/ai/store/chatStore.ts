@@ -311,7 +311,7 @@ export type MiniState = {
 export type PendingSelection = {
   id: string;
   text: string;
-  source: "terminal" | "editor";
+  source: "terminal" | "editor" | "preview";
 };
 
 /** Two-state approval mode: Ask reviews each approval-required call; Allow
@@ -386,7 +386,7 @@ type StoreState = {
   consumePrefill: () => string | null;
 
   pendingSelections: PendingSelection[];
-  attachSelection: (text: string, source: "terminal" | "editor") => void;
+  attachSelection: (text: string, source: "terminal" | "editor" | "preview") => void;
   consumeSelections: () => PendingSelection[];
 
   agentMeta: AgentMeta;

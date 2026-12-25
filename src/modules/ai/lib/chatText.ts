@@ -8,7 +8,7 @@
 import { wrapAsciiArt } from "./wrapAsciiArt";
 
 export type ContextChip =
-  | { kind: "selection"; source: "terminal" | "editor"; lines: number }
+  | { kind: "selection"; source: "terminal" | "editor" | "preview"; lines: number }
   | { kind: "file"; name: string; lines: number }
   /** `#handle` invocation — renders as a `#name` pill. Covers BOTH the
    *  legacy `<snippet>` blocks (pre-2026-11-02 persisted messages) and the
@@ -17,7 +17,7 @@ export type ContextChip =
   | { kind: "quote"; author: string; lines: number; excerpt: string };
 
 const SELECTION_RE =
-  /<selection\s+source="(terminal|editor)">\n?([\s\S]*?)\n?<\/selection>/g;
+  /<selection\s+source="(terminal|editor|preview)">\n?([\s\S]*?)\n?<\/selection>/g;
 const FILE_RE =
   /<file\s+name="([^"]+)"[^>]*>\n?([\s\S]*?)\n?<\/file>/g;
 const SNIPPET_RE = /<snippet\s+name="([^"]+)">\n?[\s\S]*?\n?<\/snippet>/g;

@@ -51,7 +51,11 @@ base64 = "0.22"
 bytes = "1"
 futures-util = "0.3"
 sha2 = "0.10"
-tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time", "net", "io-util"] }
+# Preview proxy (already in the tree through reqwest).
+hyper = { version = "1", features = ["http1", "client", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 
 # Document/binary extraction (ZIP listings, OOXML text, audio/image/video metadata)
 zip = { version = "2", default-features = false, features = ["deflate"] }

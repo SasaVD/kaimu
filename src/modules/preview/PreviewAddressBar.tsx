@@ -6,7 +6,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { native } from "@/modules/ai/lib/native";
+import CursorMagicSelection02Icon from "@hugeicons/core-free-icons/CursorMagicSelection02Icon";
 import ArrowReloadHorizontalIcon from "@hugeicons/core-free-icons/ArrowReloadHorizontalIcon";
 import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
@@ -57,10 +59,16 @@ type Props = {
   onSubmit: (url: string) => void;
   onReload: () => void;
   onClose?: () => void;
+  picker?: {
+    available: boolean;
+    active: boolean;
+    error: string | null;
+    toggle: () => void;
+  };
 };
 
 export const PreviewAddressBar = forwardRef<PreviewAddressBarHandle, Props>(
-  function PreviewAddressBar({ url, onSubmit, onReload, onClose }, ref) {
+  function PreviewAddressBar({ url, onSubmit, onReload, onClose, picker }, ref) {
     const [draft, setDraft] = useState(url);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -227,6 +235,24 @@ export const PreviewAddressBar = forwardRef<PreviewAddressBarHandle, Props>(
             }}
           />
         </div>
+        {picker?.available && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => picker.toggle()}
+            aria-pressed={picker.active}
+            aria-label="Pick an element for the agent"
+            title={picker.error ?? "Pick an element for the agent (Esc to cancel)"}
+            className={cn(
+              "size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
+              picker.active && "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary",
+              picker.error && "text-destructive",
+            )}
+          >
+            <HugeiconsIcon icon={CursorMagicSelection02Icon} size={14} strokeWidth={1.75} />
+          </Button>
+        )}
         {serverHandle !== null && (
           <Button
             type="button"

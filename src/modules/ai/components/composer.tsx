@@ -69,7 +69,7 @@ export type FileAttachment = {
   text?: string;
   size: number;
   /** For kind === "selection": which surface it came from. */
-  source?: "terminal" | "editor";
+  source?: "terminal" | "editor" | "preview";
 };
 
 type MessagePart =
@@ -394,7 +394,9 @@ export function AiComposerProvider({ children }: ProviderProps) {
           name:
             sel.source === "editor"
               ? "Editor selection"
-              : "Terminal selection",
+              : sel.source === "preview"
+                ? "Preview element"
+                : "Terminal selection",
           kind: "selection",
           mediaType: "text/plain",
           text: sel.text,

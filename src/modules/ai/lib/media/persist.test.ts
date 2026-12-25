@@ -136,7 +136,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 describe("persistGeneratedMedia", () => {
-  it("writes the decoded bytes under ~/.kai/media with a safe name", async () => {
+  it("writes the decoded bytes under ~/.kaimu/media with a safe name", async () => {
     const path = await persistGeneratedMedia(fsMock, {
       kind: "image",
       prompt: "a cat on a / roof",
@@ -144,7 +144,7 @@ describe("persistGeneratedMedia", () => {
       base64: "QUJD", // "ABC"
     });
     // safeMediaFilename = sanitized stem + second-precision timestamp + ext.
-    expect(path).toMatch(/^C:\/Users\/test\/\.kai\/media\/a-cat-on-a-roof-\d{8}-\d{6}\.png$/);
+    expect(path).toMatch(/^C:\/Users\/test\/\.kaimu\/media\/a-cat-on-a-roof-\d{8}-\d{6}\.png$/);
     const calls = (fsMock.writeFileBytes as ReturnType<typeof vi.fn>).mock.calls;
     const [target, bytes] = calls[calls.length - 1]!;
     expect(target).toBe(path);
@@ -173,13 +173,13 @@ describe("persistGeneratedMedia", () => {
 // ── Behavioral: persistUploadedMedia (2026-11-16 upload-path fix) ──────────
 
 describe("persistUploadedMedia", () => {
-  it("writes an uploaded image under ~/.kai/media with the upload- prefix", async () => {
+  it("writes an uploaded image under ~/.kaimu/media with the upload- prefix", async () => {
     const path = await persistUploadedMedia(fsMock, {
       name: "screenshot 2026 (1).png",
       mimeType: "image/png",
       base64: "QUJD",
     });
-    expect(path).toMatch(/^C:\/Users\/test\/\.kai\/media\/upload-screenshot-2026-1-png-\d{8}-\d{6}\.png$/);
+    expect(path).toMatch(/^C:\/Users\/test\/\.kaimu\/media\/upload-screenshot-2026-1-png-\d{8}-\d{6}\.png$/);
     const calls = (fsMock.writeFileBytes as ReturnType<typeof vi.fn>).mock.calls;
     const [target, bytes] = calls[calls.length - 1]!;
     expect(target).toBe(path);

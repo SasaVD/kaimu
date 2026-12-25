@@ -1,3 +1,4 @@
+import { UPDATES_ENABLED } from "@/lib/appIdentity";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -86,6 +87,7 @@ export function useUpdater({ autoCheck = true }: HookOptions = {}) {
   const [status, setStatus] = useState<UpdaterStatus>({ kind: "idle" });
 
   const runCheck = useCallback(async ({ manual }: Options = {}) => {
+    if (!UPDATES_ENABLED) return;
     if (!manual) {
       const last = await getUpdaterLastCheck();
       if (Date.now() - last < CHECK_INTERVAL_MS) return;

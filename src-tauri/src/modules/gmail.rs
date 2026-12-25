@@ -100,7 +100,7 @@ async fn read_creds(app: &AppHandle) -> Result<(String, String), String> {
     let secret = secrets_get(
         app.clone(),
         state,
-        "kai".to_string(),
+        crate::modules::identity::KEYRING_SERVICE.to_string(),
         ACCOUNT.to_string(),
     )
     .await

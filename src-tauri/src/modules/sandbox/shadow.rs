@@ -120,7 +120,7 @@ fn key_hash(key: &str) -> u32 {
 /// migration for existing sessions).
 fn shadow_dir_keyed(project_root: &str, key: Option<&str>) -> Result<PathBuf, String> {
     let home = dirs::home_dir().ok_or_else(|| "home dir unavailable".to_string())?;
-    let base = home.join(".kai").join("shadow");
+    let base = home.join(crate::modules::identity::APP_HOME_DIR).join("shadow");
     match key {
         None => Ok(base.join(format!("{:08x}", project_hash(project_root)))),
         Some(k) => Ok(base.join(format!(

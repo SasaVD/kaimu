@@ -38,6 +38,7 @@
  * backup. The `#handle` tokens and the expansion format carried over.
  */
 
+import { APP_HOME_DIR } from "@/lib/appIdentity";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import type { AgentAuthorship } from "./authorship";
@@ -305,7 +306,7 @@ let globalSkillsRootCache: string | null = null;
 export async function globalSkillsRoot(): Promise<string> {
   if (globalSkillsRootCache) return globalSkillsRootCache;
   const home = (await homeDir()).replace(/\\/g, "/");
-  globalSkillsRootCache = `${home}/.kai/skills`;
+  globalSkillsRootCache = `${home}/${APP_HOME_DIR}/skills`;
   return globalSkillsRootCache;
 }
 

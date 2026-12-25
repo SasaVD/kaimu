@@ -56,7 +56,7 @@ export function buildMemoryTools(ctx: ToolContext) {
           );
           return {
             ok: true,
-            saved_to: "~/.kai/memory/<hash>/MEMORY.md",
+            saved_to: "~/.kaimu/memory/<hash>/MEMORY.md",
             ...(injectionExposed
               ? {
                   provenance:

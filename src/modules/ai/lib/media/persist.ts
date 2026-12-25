@@ -1,3 +1,4 @@
+import { APP_HOME_DIR } from "@/lib/appIdentity";
 import { invoke } from "@tauri-apps/api/core";
 import { safeMediaFilename } from "./filename";
 
@@ -46,7 +47,7 @@ async function mediaDir(): Promise<string | null> {
     if (!home) return null;
     // Canonical frontend form is forward slashes; Windows accepts them in
     // Rust PathBuf too.
-    cachedHome = `${home.replace(/\\/g, "/").replace(/\/+$/, "")}/.kai/media`;
+    cachedHome = `${home.replace(/\\/g, "/").replace(/\/+$/, "")}/${APP_HOME_DIR}/media`;
     return cachedHome;
   } catch {
     return null;

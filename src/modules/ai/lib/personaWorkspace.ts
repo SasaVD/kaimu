@@ -28,6 +28,7 @@
  * elsewhere, so they are untrusted from the model's perspective.
  */
 
+import { APP_HOME_DIR } from "@/lib/appIdentity";
 import { homeDir } from "@tauri-apps/api/path";
 import type { WorkspaceEnv } from "@/modules/workspace/env";
 import { FileTracker } from "./fileTracker";
@@ -99,7 +100,7 @@ export async function personaWorkspaceRoot(
   try {
     const home = await homeDir();
     const homeNorm = home.replace(/\\/g, "/").replace(/\/+$/, "");
-    const dir = `${homeNorm}/.kai/personas/${djb2(agentId).toString(16)}`;
+    const dir = `${homeNorm}/${APP_HOME_DIR}/personas/${djb2(agentId).toString(16)}`;
     resolved.set(agentId, dir);
     return dir;
   } catch {

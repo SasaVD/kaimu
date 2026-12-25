@@ -207,7 +207,7 @@ export function WorkspaceActivationGate(props: ActivationGateProps) {
   useEffect(() => {
     if (!isActive) return;
     const w = getCurrentWindow();
-    const title = projectName ?? "KAI";
+    const title = projectName ?? "Kaimu";
     void w.setTitle(title);
     document.title = title;
   }, [projectName, isActive]);

@@ -46,7 +46,7 @@ fn journal_dir() -> Result<PathBuf, String> {
         }
     }
     let home = dirs::home_dir().ok_or_else(|| "no home directory".to_string())?;
-    Ok(home.join(".kai").join("sessions"))
+    Ok(home.join(crate::modules::identity::APP_HOME_DIR).join("sessions"))
 }
 
 /// A session id is model/user-adjacent — keep only filename-safe chars.

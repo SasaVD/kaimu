@@ -10,6 +10,7 @@
  * stays IN the workspace — that's versioned config, like `.github/`.
  */
 
+import { APP_HOME_DIR } from "@/lib/appIdentity";
 import { homeDir } from "@tauri-apps/api/path";
 import { normalizeWorkspacePath } from "./workspacePath";
 
@@ -43,7 +44,7 @@ export async function getKaiStateDir(
   const homeNorm = home.replace(/\\/g, "/").replace(/\/+$/, "");
   const root = normalizeWorkspacePath(workspaceRoot) ?? workspaceRoot;
   const hash = djb2(root).toString(16);
-  return `${homeNorm}/.kai/${sub}/${hash}`;
+  return `${homeNorm}/${APP_HOME_DIR}/${sub}/${hash}`;
 }
 
 /**
@@ -58,5 +59,5 @@ export async function getLegacyKaiStateDir(
   const home = await homeDir();
   const homeNorm = home.replace(/\\/g, "/").replace(/\/+$/, "");
   const root = workspaceRoot.replace(/\\/g, "/").replace(/\/+$/, "");
-  return `${homeNorm}/.kai/${sub}/${djb2(root).toString(16)}`;
+  return `${homeNorm}/${APP_HOME_DIR}/${sub}/${djb2(root).toString(16)}`;
 }

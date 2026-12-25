@@ -163,7 +163,7 @@ fn acquire_os_poll_lease_named(name: &str) -> Result<Option<PollLease>, String> 
     use std::os::fd::IntoRawFd;
     let dir = dirs::home_dir()
         .ok_or_else(|| "no home directory for Telegram poll lease".to_string())?
-        .join(".kai");
+        .join(crate::modules::identity::APP_HOME_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("poll lease dir: {e}"))?;
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -201,7 +201,7 @@ fn now_millis() -> u64 {
 fn disable_marker_path() -> Result<std::path::PathBuf, String> {
     Ok(dirs::home_dir()
         .ok_or_else(|| "no home directory for Telegram disable marker".to_string())?
-        .join(".kai")
+        .join(crate::modules::identity::APP_HOME_DIR)
         .join("assistant")
         .join("telegram-disabled.json"))
 }
@@ -1954,7 +1954,7 @@ mod tests {
         #[cfg(unix)]
         {
             if let Some(home) = dirs::home_dir() {
-                let _ = std::fs::remove_file(home.join(".kai").join(format!("{name}.lock")));
+                let _ = std::fs::remove_file(home.join(crate::modules::identity::APP_HOME_DIR).join(format!("{name}.lock")));
             }
         }
     }

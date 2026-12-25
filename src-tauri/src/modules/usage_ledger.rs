@@ -50,7 +50,7 @@ fn ledger_path() -> Result<PathBuf, String> {
         }
     }
     let home = dirs::home_dir().ok_or_else(|| "no home directory".to_string())?;
-    Ok(home.join(".kai").join("usage-ledger.jsonl"))
+    Ok(home.join(crate::modules::identity::APP_HOME_DIR).join("usage-ledger.jsonl"))
 }
 
 fn now_ms() -> i64 {

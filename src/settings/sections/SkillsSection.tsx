@@ -72,7 +72,7 @@ export function SkillsSection() {
                 #handle
               </code>
               . Stored as folders in{" "}
-              <code className="font-mono">~/.kai/skills</code> — every
+              <code className="font-mono">~/.kaimu/skills</code> — every
               project sees them. Project skills live in{" "}
               <code className="font-mono">.kai/skills</code> in the repo.
             </span>

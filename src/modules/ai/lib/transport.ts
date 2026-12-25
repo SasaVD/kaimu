@@ -293,6 +293,10 @@ export function createContextAwareTransport(deps: Deps) {
         return cliMessageStream(CLI_UNTRUSTED_PROJECT_MESSAGE);
       }
       const liveCli = deps.getLive();
+      const cliRules = await readProjectRules(
+        liveCli.workspaceRoot,
+        nativeForContext(deps.toolContext),
+      );
       const cliStream = await runCliTurnStream(modelId, modelEntry.provider, options.messages, {
         sessionId: sessionId === "unknown" ? `cli-anon-${Date.now().toString(36)}` : sessionId,
         cwd: liveCli.workspaceRoot ?? liveCli.cwd ?? ".",
@@ -301,6 +305,7 @@ export function createContextAwareTransport(deps: Deps) {
           sessionId !== "unknown" &&
           effectiveSessionAutoApprove(sessionId) === "all",
         abortSignal: effectiveSignal,
+        designRules: cliRules?.designRules,
       });
       if (cliStream) {
         return cliStream;

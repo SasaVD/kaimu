@@ -67,7 +67,7 @@ fn key(service: &str, account: &str) -> String {
 fn split_key(k: &str) -> (String, String) {
     match k.split_once("::") {
         Some((service, account)) => (service.to_string(), account.to_string()),
-        None => ("kai".to_string(), k.to_string()),
+        None => (crate::modules::identity::KEYRING_SERVICE.to_string(), k.to_string()),
     }
 }
 
@@ -129,7 +129,7 @@ where
 /// construction), and a get-only probe can succeed against a stale cache.
 #[cfg(target_os = "linux")]
 fn probe_secret_service() -> bool {
-    const SERVICE: &str = "kai-backend-probe";
+    const SERVICE: &str = "kaimu-backend-probe";
     const ACCOUNT: &str = "canary";
     const VALUE: &str = "kai-probe-value";
     let ok = (|| -> Result<(), keyring::Error> {

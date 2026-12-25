@@ -48,10 +48,10 @@ afterEach(() => {
 });
 
 describe("scratch dir resolution", () => {
-  it("roots under ~/.kai/personas/<hash> and caches", async () => {
+  it("roots under ~/.kaimu/personas/<hash> and caches", async () => {
     const a = await personaWorkspaceRoot("builtin:reviewer");
     const b = await personaWorkspaceRoot("builtin:reviewer");
-    expect(a).toMatch(/\/\.kai\/personas\/[0-9a-f]+$/);
+    expect(a).toMatch(/\/\.kaimu\/personas\/[0-9a-f]+$/);
     expect(a).toBe(b);
   });
 });
@@ -175,7 +175,7 @@ describe("sweep", () => {
   it("deletes the scratch dir best-effort", async () => {
     await sweepPersonaWorkspace("builtin:reviewer");
     expect(deleteFileMock).toHaveBeenCalledWith(
-      expect.stringMatching(/\/\.kai\/personas\/[0-9a-f]+$/),
+      expect.stringMatching(/\/\.kaimu\/personas\/[0-9a-f]+$/),
     );
   });
 });

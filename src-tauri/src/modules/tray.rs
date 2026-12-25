@@ -61,13 +61,13 @@ fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
 
 /// Create the tray icon + menu. Called once from Builder::setup.
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), tauri::Error> {
-    let show = MenuItem::with_id(app, "show", "Show KAI", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit KAI", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Show Kaimu", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Kaimu", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("kai-main")
         .menu(&menu)
-        .tooltip("KAI")
+        .tooltip("Kaimu")
         .show_menu_on_left_click(false);
     if let Some(icon) = load_tray_icon(app) {
         builder = builder.icon(icon);

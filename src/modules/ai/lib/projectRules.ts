@@ -9,6 +9,7 @@
  *  - KAI.local.md is gitignored, personal, loaded alongside KAI.md
  */
 
+import { DESIGN_RULES_FILE, loadDesignRules } from "@/modules/web-studio/designRules";
 import { native, type NativeClient } from "./native";
 import { workspaceScopeKey } from "@/modules/workspace/env";
 
@@ -42,6 +43,8 @@ export type ProjectRules = {
   globalRules: RuleEntry[];
   /** Path-scoped rules from .kai/rules/*.md (with paths frontmatter). */
   scopedRules: PathScopedRule[];
+  /** KAIMU.md: layout tokens, motion and viewport rules. */
+  designRules?: string;
   /** Original sources for diagnostics. */
   sources: string[];
 };
@@ -232,10 +235,13 @@ export async function loadProjectRules(
     const { global: globalRules, scoped: scopedRules } =
       await loadRulesDirectory(root, client);
 
+    const designRules = await loadDesignRules(root, client);
+
     // 4. Collect sources for diagnostics
     const sources = [
       ...baseEntries.map((e) => e.source),
       ...localEntries.map((e) => e.source),
+      ...(designRules ? [resolvePath(root, DESIGN_RULES_FILE)] : []),
       ...globalRules.map((r) => resolvePath(root, RULES_DIR, r.source)),
       ...scopedRules.map((r) => resolvePath(root, RULES_DIR, r.source)),
     ];
@@ -245,6 +251,7 @@ export async function loadProjectRules(
       localMemory: localMemory.trim(),
       globalRules,
       scopedRules,
+      designRules,
       sources,
     };
 
@@ -337,6 +344,10 @@ export function formatRulesForPrompt(rules: ProjectRules): string {
   // Local rules.
   if (rules.localMemory.length > 0) {
     blocks.push(`## PROJECT — KAI.local.md\n${rules.localMemory}`);
+  }
+
+  if (rules.designRules) {
+    blocks.push(`## PROJECT — ${DESIGN_RULES_FILE} (layout, motion, viewport)\n${rules.designRules}`);
   }
 
   // Global rules directory.

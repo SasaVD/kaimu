@@ -337,7 +337,7 @@ export function ExternalSection() {
         <div className="mt-2">
           Uses the Assistant persona and the model above. What the bot may do is set
           under <span className="text-foreground">Allowed tools</span> — read-only by default; write and shell tools,
-          once granted, stay fenced to a scratch folder (~/.kai/assistant), never your
+          once granted, stay fenced to a scratch folder (~/.kaimu/assistant), never your
           projects. Tools need a <span className="text-foreground">function-calling</span> model; the app must be running
           (tray is fine).
         </div>

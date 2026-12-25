@@ -75,6 +75,8 @@ const PROTECTED_DIRS = [
   // the agent from touching either at all).
   "/.kai/allowlist",
   "/.kai/audit",
+  "/.kaimu/allowlist",
+  "/.kaimu/audit",
   "/.ssh",
   "/.gnupg",
   "/.aws",

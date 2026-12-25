@@ -1,3 +1,4 @@
+import { REPO_URL, UPDATES_ENABLED, UPSTREAM_URL } from "@/lib/appIdentity";
 import { Button } from "@/components/ui/button";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
@@ -22,9 +23,6 @@ import {
   type HealthCounts,
 } from "../lib/diagnostics";
 
-const REPO_URL = "https://github.com/Omodaka9375/kai";
-const AUTHOR_URL = "https://github.com/Omodaka9375";
-const WEBSITE = "https://kaiide.com";
 
 const PLATFORM_LABEL: Record<string, string> = {
   macos: "macOS",
@@ -37,7 +35,7 @@ const PLATFORM_LABEL: Record<string, string> = {
 
 export function AboutSection() {
   const [version, setVersion] = useState("");
-  const [name, setName] = useState("Kai");
+  const [name, setName] = useState("Kaimu");
   const [build, setBuild] = useState("");
   const [reporting, setReporting] = useState(false);
   const [reportError, setReportError] = useState("");
@@ -126,7 +124,7 @@ export function AboutSection() {
             {name}
           </span>
           <span className="text-[11px] text-muted-foreground">
-            Open-source AI-native terminal emulator
+            Flow-state web design wrapper for KAI
           </span>
           <span className="mt-1 font-mono text-[11px] text-muted-foreground">
             v{version || "—"}
@@ -143,27 +141,27 @@ export function AboutSection() {
         <dt className="text-muted-foreground">License</dt>
         <dd>Apache 2.0</dd>
 
-        <dt className="text-muted-foreground">Website</dt>
+        <dt className="text-muted-foreground">Source</dt>
         <dd>
           <button
             type="button"
-            onClick={() => void openUrl(WEBSITE)}
+            onClick={() => void openUrl(REPO_URL)}
             className="inline-flex items-center gap-1.5 rounded-md text-[12px] underline-offset-2 hover:text-foreground hover:underline"
           >
             <HugeiconsIcon icon={Globe02Icon} size={12} strokeWidth={1.75} />
-            kaiide.com
+            SasaVD/kaimu
           </button>
         </dd>
 
-        <dt className="text-muted-foreground">Author</dt>
+        <dt className="text-muted-foreground">Based on</dt>
         <dd>
           <button
             type="button"
-            onClick={() => void openUrl(AUTHOR_URL)}
+            onClick={() => void openUrl(UPSTREAM_URL)}
             className="inline-flex items-center gap-1.5 rounded-md text-[12px] underline-offset-2 hover:text-foreground hover:underline"
           >
             <HugeiconsIcon icon={GithubIcon} size={12} strokeWidth={1.75} />
-            Omodaka9375
+            KAI by Omodaka9375
           </button>
         </dd>
       </dl>
@@ -208,7 +206,7 @@ export function AboutSection() {
             <Button variant="outline" size="sm" disabled className="gap-1.5">
               Restarting…
             </Button>
-          ) : (
+          ) : UPDATES_ENABLED ? (
             <Button
               variant="outline"
               size="sm"
@@ -225,7 +223,7 @@ export function AboutSection() {
                     ? "Retry check"
                     : "Check for updates"}
             </Button>
-          )}
+          ) : null}
           {(updater.status.kind === "available" || updater.status.kind === "manual-available") && (
             <Button variant="ghost" size="sm" onClick={updater.dismiss}>
               Dismiss

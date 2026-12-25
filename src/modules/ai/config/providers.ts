@@ -1,4 +1,4 @@
-export const KEYRING_SERVICE = "kai";
+export { APP_KEYRING_SERVICE as KEYRING_SERVICE } from "@/lib/appIdentity";
 
 export type ProviderId =
   | "openai"

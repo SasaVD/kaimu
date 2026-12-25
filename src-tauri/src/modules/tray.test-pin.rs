@@ -12,11 +12,11 @@ mod tests {
     fn tray_menu_has_show_and_quit_ids() {
         let src = include_str!("tray.rs");
         assert!(
-            src.contains(r#"MenuItem::with_id(app, "show", "Show KAI""#),
+            src.contains(r#"MenuItem::with_id(app, "show", "Show Kaimu""#),
             "tray menu must keep the 'show' item id"
         );
         assert!(
-            src.contains(r#"MenuItem::with_id(app, "quit", "Quit KAI""#),
+            src.contains(r#"MenuItem::with_id(app, "quit", "Quit Kaimu""#),
             "tray menu must keep the 'quit' item id — the ONLY true exit"
         );
     }

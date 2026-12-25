@@ -342,7 +342,9 @@ mod tests {
         let p = seatbelt_profile("/Users/u/proj", false);
         assert!(p.contains("(subpath \"/Users/u/proj\")"));
         assert!(p.contains("(deny network*)"));
-        assert!(p.contains("(allow file-write* (subpath \"/Users/u/proj\")"));
+        // One combined rule grants read+write, and it is the only write grant
+        // on a real directory.
+        assert!(p.contains("(allow file-read* file-write* (subpath \"/Users/u/proj\"))"));
         // Exotic paths must not corrupt the profile literal.
         let q = seatbelt_profile("/Users/u/we\"ird", false);
         assert!(q.contains("we\\\"ird"));

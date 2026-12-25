@@ -1,3 +1,4 @@
+import { withDesignRules } from "@/modules/web-studio/designRules";
 import type { InferUIMessageChunk, UIMessage } from "ai";
 import { isCliProvider, type ProviderId } from "@/modules/ai/config/providers";
 import { appendUsageRows, buildUsageRow } from "./usageLedger";
@@ -157,6 +158,8 @@ export interface CliTurnDeps {
   /** Ask/Allow gate - bound by the caller to effectiveSessionAutoApprove. */
   shouldAutoApprove: () => boolean;
   abortSignal?: AbortSignal;
+  /** KAIMU.md content, sent once per spawned CLI process. */
+  designRules?: string;
 }
 
 /**
@@ -317,6 +320,7 @@ export async function runCliTurnStream(
       };
 
       if (!driver) {
+        turn.text = withDesignRules(turn.text, deps.designRules ?? "");
         driver = await CliSessionDriver.start(driverOpts);
         cliDrivers.set(deps.sessionId, driver);
       } else {

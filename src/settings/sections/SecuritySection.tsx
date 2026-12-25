@@ -148,7 +148,7 @@ export function SecuritySection() {
     <div className="flex flex-col gap-6">
       <SectionHeader
         title="Security"
-        description="Append-only record of agent actions: what you approved, what was blocked, sandbox changes, and headless (Telegram) runs. Lives outside your projects at ~/.kai/audit — agent code cannot rewrite it. Credential-shaped values are scrubbed before anything is written."
+        description="Append-only record of agent actions: what you approved, what was blocked, sandbox changes, and headless (Telegram) runs. Lives outside your projects at ~/.kaimu/audit — agent code cannot rewrite it. Credential-shaped values are scrubbed before anything is written."
       />
 
       <SettingRow

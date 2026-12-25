@@ -24,6 +24,7 @@
  * pause), and sends replies back through telegram_send_*.
  */
 
+import { APP_HOME_DIR } from "@/lib/appIdentity";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { UIMessage } from "@ai-sdk/react";
@@ -329,9 +330,9 @@ export async function assistantRoot(): Promise<string> {
   try {
     const home = await invoke<string>("kai_home_dir");
     const sep = home.includes("\\") ? "\\" : "/";
-    assistantRootCache = `${home}${sep}.kai${sep}assistant`;
+    assistantRootCache = `${home}${sep}${APP_HOME_DIR}${sep}assistant`;
   } catch {
-    assistantRootCache = "~/.kai/assistant";
+    assistantRootCache = `~/${APP_HOME_DIR}/assistant`;
   }
   try {
     await invoke("fs_create_dir", { path: assistantRootCache, workspace: null });

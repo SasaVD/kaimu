@@ -1,0 +1,27 @@
+#!/bin/sh
+# Open a project in Kaimu: kaimu [folder]   (default: current folder)
+# A running Kaimu receives the folder; otherwise the app starts with it.
+set -eu
+
+case "${1:-}" in
+  -h|--help) echo "Usage: kaimu [folder]"; exit 0 ;;
+  -*) echo "kaimu: unknown option: $1" >&2; exit 2 ;;
+esac
+
+target=${1:-.}
+if [ ! -d "$target" ]; then
+  echo "kaimu: not a folder: $target" >&2
+  exit 1
+fi
+dir=$(CDPATH= cd -- "$target" && pwd -P)
+
+for app in "${KAIMU_APP:-}" /Applications/Kaimu.app "$HOME/Applications/Kaimu.app"; do
+  if [ -n "$app" ] && [ -x "$app/Contents/MacOS/kaimu" ]; then
+    # Run the binary, not `open`: `open` drops the folder when Kaimu is running.
+    nohup "$app/Contents/MacOS/kaimu" "$dir" >/dev/null 2>&1 &
+    exit 0
+  fi
+done
+
+echo "kaimu: Kaimu.app not found in /Applications (set KAIMU_APP to its path)" >&2
+exit 1

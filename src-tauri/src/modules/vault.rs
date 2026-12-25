@@ -4,7 +4,7 @@
 //! DESIGN (2026-11-18, minimal implementation per user spec):
 //!
 //! - **Storage**: OS keyring via the proven `secrets.rs` machinery — one
-//!   keyring entry per vault name under the dedicated service `kai-vault`
+//!   keyring entry per vault name under the dedicated service `kaimu-vault`
 //!   (never `kai`, so vault entries can't collide with provider API keys).
 //!   Windows Credential Manager / macOS Keychain encrypt at rest; Linux rides
 //!   the Secret Service with the file fallback (same honest reporting via
@@ -35,7 +35,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-pub const VAULT_SERVICE: &str = "kai-vault";
+pub const VAULT_SERVICE: &str = "kaimu-vault";
 
 /// Reference prefix agents write in `env` values: `vault:HF_TOKEN`.
 pub const VAULT_REF_PREFIX: &str = "vault:";

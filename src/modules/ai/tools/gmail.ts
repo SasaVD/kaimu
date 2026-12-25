@@ -11,6 +11,7 @@
  * Unconfigured users never see it in their tool schema.
  */
 
+import { APP_KEYRING_SERVICE } from "@/lib/appIdentity";
 import { invoke } from "@tauri-apps/api/core";
 import { tool } from "ai";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export type GmailSearchResponse = {
 export async function gmailConfigured(): Promise<boolean> {
   try {
     const v = await invoke<string | null>("secrets_get", {
-      service: "kai",
+      service: APP_KEYRING_SERVICE,
       account: ACCOUNT,
     });
     return !!(v && v.includes("@"));
@@ -58,7 +59,7 @@ export async function setGmailSecret(email: string, password: string): Promise<v
   if (!e.includes("@")) throw new Error("Enter the full Gmail address.");
   if (!p) throw new Error("Enter the app password.");
   await invoke("secrets_set", {
-    service: "kai",
+    service: APP_KEYRING_SERVICE,
     account: ACCOUNT,
     password: `${e} ${p}`,
   });
@@ -67,7 +68,7 @@ export async function setGmailSecret(email: string, password: string): Promise<v
 /** Remove the stored secret. */
 export async function clearGmailSecret(): Promise<void> {
   try {
-    await invoke("secrets_delete", { service: "kai", account: ACCOUNT });
+    await invoke("secrets_delete", { service: APP_KEYRING_SERVICE, account: ACCOUNT });
   } catch {
     // already absent — fine
   }
@@ -77,7 +78,7 @@ export async function clearGmailSecret(): Promise<void> {
 export async function gmailAccountEmail(): Promise<string | null> {
   try {
     const v = await invoke<string | null>("secrets_get", {
-      service: "kai",
+      service: APP_KEYRING_SERVICE,
       account: ACCOUNT,
     });
     if (!v) return null;

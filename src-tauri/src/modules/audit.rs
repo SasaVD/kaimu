@@ -57,7 +57,7 @@ fn audit_dir() -> Result<PathBuf, String> {
         }
     }
     let home = dirs::home_dir().ok_or_else(|| "no home directory".to_string())?;
-    Ok(home.join(".kai").join("audit"))
+    Ok(home.join(crate::modules::identity::APP_HOME_DIR).join("audit"))
 }
 
 /// Milliseconds since the Unix epoch (0 on clock failure — never panics).

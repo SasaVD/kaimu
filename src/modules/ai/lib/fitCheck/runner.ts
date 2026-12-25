@@ -17,6 +17,7 @@
  * parallel — the 60–90s target budget.
  */
 
+import { APP_HOME_DIR } from "@/lib/appIdentity";
 import { streamText, stepCountIs, type LanguageModel } from "ai";
 import { homeDir } from "@tauri-apps/api/path";
 import type { ToolContext } from "../../tools/context";
@@ -433,5 +434,5 @@ async function tempRoot(): Promise<string> {
   // ~/.kai/fitcheck/ so nothing lands in the user's workspace or git tree.
   const home = await homeDir();
   const homeNorm = home.replace(/\\/g, "/").replace(/\/+$/, "");
-  return `${homeNorm}/.kai/fitcheck`;
+  return `${homeNorm}/${APP_HOME_DIR}/fitcheck`;
 }

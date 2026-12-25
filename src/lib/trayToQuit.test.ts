@@ -46,8 +46,8 @@ describe("Rust tray + close backstop (modules/tray.rs)", () => {
   const tray = read("../../src-tauri/src/modules/tray.rs");
 
   it("the tray menu offers Show KAI and Quit KAI", () => {
-    expect(tray).toContain('"Show KAI"');
-    expect(tray).toContain('"Quit KAI"');
+    expect(tray).toContain('"Show Kaimu"');
+    expect(tray).toContain('"Quit Kaimu"');
   });
 
   it("quit calls app.exit(0), NOT window.close (which the guard would swallow)", () => {

@@ -110,7 +110,7 @@ fn archive_dir() -> Result<PathBuf, String> {
         }
     }
     let home = dirs::home_dir().ok_or_else(|| "no home directory".to_string())?;
-    Ok(home.join(".kai").join("sessions").join("transcripts"))
+    Ok(home.join(crate::modules::identity::APP_HOME_DIR).join("sessions").join("transcripts"))
 }
 
 fn safe_session_file(session_id: &str) -> Result<String, String> {

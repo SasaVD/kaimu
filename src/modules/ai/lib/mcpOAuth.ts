@@ -14,12 +14,12 @@
  *      surface an auth-required error if the refresh fails.
  */
 
+import { APP_KEYRING_SERVICE as KEYRING_SERVICE } from "@/lib/appIdentity";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createProxyFetch } from "./proxyFetch";
 
-const KEYRING_SERVICE = "kai";
 
 /** fetch that routes through the Rust SSRF-hardened proxy. */
 const oauthFetch = createProxyFetch({ allowPrivateNetwork: true });

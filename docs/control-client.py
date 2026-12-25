@@ -24,10 +24,10 @@ def app_data_dir() -> Path:
     """KAI's app-local-data dir on this machine."""
     home = Path.home()
     if sys.platform == "win32":
-        return home / "AppData" / "Local" / "app.kai.terminal"
+        return home / "AppData" / "Local" / "app.kaimu.desktop"
     if sys.platform == "darwin":
-        return home / "Library" / "Application Support" / "app.kai.terminal"
-    return home / ".local" / "share" / "app.kai.terminal"
+        return home / "Library" / "Application Support" / "app.kaimu.desktop"
+    return home / ".local" / "share" / "app.kaimu.desktop"
 
 
 def load_port_and_token() -> tuple[int, str]:

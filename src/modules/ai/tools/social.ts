@@ -20,6 +20,7 @@
  * content: fence:true + remoteSurface:true in toolPresentations.
  */
 
+import { APP_KEYRING_SERVICE } from "@/lib/appIdentity";
 import { invoke } from "@tauri-apps/api/core";
 import { tool } from "ai";
 import { z } from "zod";
@@ -62,7 +63,7 @@ async function proxyJson(
 async function readSecret(account: string): Promise<string | null> {
   try {
     const v = await invoke<string | null>("secrets_get", {
-      service: "kai",
+      service: APP_KEYRING_SERVICE,
       account,
     });
     return v && v.trim().length > 0 ? v : null;
@@ -305,7 +306,7 @@ export async function setXBearer(token: string): Promise<void> {
   const t = token.trim();
   if (!t) throw new Error("Enter the Bearer token.");
   await invoke("secrets_set", {
-    service: "kai",
+    service: APP_KEYRING_SERVICE,
     account: X_BEARER_ACCOUNT,
     password: t,
   });
@@ -314,7 +315,7 @@ export async function setXBearer(token: string): Promise<void> {
 
 export async function clearXBearer(): Promise<void> {
   try {
-    await invoke("secrets_delete", { service: "kai", account: X_BEARER_ACCOUNT });
+    await invoke("secrets_delete", { service: APP_KEYRING_SERVICE, account: X_BEARER_ACCOUNT });
   } catch {
     /* absent */
   }

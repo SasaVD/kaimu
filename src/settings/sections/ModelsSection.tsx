@@ -1363,7 +1363,7 @@ function CostTrackerBlock() {
             )}
             <div className="flex items-center justify-between">
               <span className="text-[9.5px] text-muted-foreground/70">
-                ~/.kai/usage-ledger.jsonl · append-only
+                ~/.kaimu/usage-ledger.jsonl · append-only
               </span>
               <div className="flex items-center gap-1">
                 <Button

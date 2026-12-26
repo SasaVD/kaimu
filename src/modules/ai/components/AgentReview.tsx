@@ -11,7 +11,11 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { changedPage } from "@/modules/web-studio/changedPage";
 import { type ReviewEntry, native } from "../lib/native";
+import { AgentPreview } from "./AgentPreview";
+
+export type ReviewView = "code" | "ui";
 
 type Props = {
   title: string;
@@ -25,6 +29,7 @@ type Props = {
   /** Called after an apply, with the number of changes still open. */
   onApplied: (applied: number, open: number) => void;
   onClose: () => void;
+  initialView?: ReviewView;
 };
 
 const KIND: Record<ReviewEntry["kind"], { label: string; className: string; note?: string }> = {
@@ -58,7 +63,10 @@ export function AgentReview({
   beforeApply,
   onApplied,
   onClose,
+  initialView = "code",
 }: Props) {
+  const [view, setView] = useState(initialView);
+  const [previewOpened, setPreviewOpened] = useState(initialView === "ui");
   const [copyRoot, setCopyRoot] = useState("");
   const [entries, setEntries] = useState<ReviewEntry[] | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -115,14 +123,40 @@ export function AgentReview({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !applying && onClose()}>
-      <DialogContent className="flex h-[80vh] flex-col gap-3 rounded-xl p-4 sm:max-w-5xl">
-        <div className="pr-10">
-          <DialogTitle className="text-sm">{title}</DialogTitle>
-          <DialogDescription className="text-xs">
-            Applying copies the ticked files into the project. The rest stays in the agent's copy.
-          </DialogDescription>
+      <DialogContent className="flex h-[88vh] flex-col gap-3 rounded-xl p-4 sm:max-w-[min(92vw,90rem)]">
+        <div className="flex items-center gap-4 pr-10">
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="truncate text-sm">{title}</DialogTitle>
+            <DialogDescription className="text-xs">
+              Applying copies the ticked files into the project. The rest stays in the agent's copy.
+            </DialogDescription>
+          </div>
+          <div role="group" aria-label="View" className="flex shrink-0 rounded-full bg-muted p-0.5">
+            {(["code", "ui"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => {
+                  setView(v);
+                  if (v === "ui") setPreviewOpened(true);
+                }}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  view === v ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {v === "code" ? "Review" : "UI Review"}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 overflow-hidden rounded-md border border-border/60">
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 overflow-hidden rounded-md border border-border/60",
+            view === "ui" && "hidden",
+          )}
+        >
           <ul className="w-72 shrink-0 overflow-y-auto border-r border-border/60 py-1">
             {entries?.map((e) => (
               <li
@@ -170,6 +204,25 @@ export function AgentReview({
             )}
           </div>
         </div>
+        {/* Kept running while the code is shown, so switching back is instant. */}
+        {previewOpened && entries && entries.length > 0 ? (
+          <div
+            className={cn(
+              "flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border/60",
+              view === "code" && "hidden",
+            )}
+          >
+            <AgentPreview
+              projectRoot={projectRoot}
+              copyKey={copyKey}
+              firstPage={changedPage(entries.map((e) => e.path))}
+            />
+          </div>
+        ) : view === "ui" ? (
+          <p className="m-auto text-xs text-muted-foreground">
+            {entries ? "No changes to review." : error ? "" : "Comparing files…"}
+          </p>
+        ) : null}
         <div className="flex items-center gap-3">
           <p
             role={error ? "alert" : undefined}

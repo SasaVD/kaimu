@@ -1,5 +1,6 @@
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import GitCompareIcon from "@hugeicons/core-free-icons/GitCompareIcon";
+import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import Shield01Icon from "@hugeicons/core-free-icons/Shield01Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import {
   pendingChanges,
 } from "../lib/shadow";
 import { useChatStore } from "../store/chatStore";
+import type { ReviewView } from "./AgentReview";
 
 // The diff view brings the whole editor with it.
 const AgentReview = lazy(() =>
@@ -41,7 +43,7 @@ function IsolatedStrip({ sessionId, isBusy }: { sessionId: string; isBusy: boole
   const root = session?.workspaceRoot ?? liveRoot;
   const [count, setCount] = useState(0);
   const [version, setVersion] = useState(0);
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewing, setReviewing] = useState<ReviewView | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -111,11 +113,22 @@ function IsolatedStrip({ sessionId, isBusy }: { sessionId: string; isBusy: boole
             variant="outline"
             className="h-6 px-2 text-[11px]"
             disabled={isBusy || working}
-            onClick={() => setReviewing(true)}
+            onClick={() => setReviewing("code")}
             title="See what the agent changed and choose what goes into the project"
           >
             <HugeiconsIcon icon={GitCompareIcon} size={11} strokeWidth={1.75} />
             Review
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-6 px-2 text-[11px]"
+            disabled={isBusy || working}
+            onClick={() => setReviewing("ui")}
+            title="Run the site from the agent's copy and look at the result"
+          >
+            <HugeiconsIcon icon={Globe02Icon} size={11} strokeWidth={1.75} />
+            UI Review
           </Button>
           <Button
             size="sm"
@@ -136,6 +149,7 @@ function IsolatedStrip({ sessionId, isBusy }: { sessionId: string; isBusy: boole
             title={`Review changes: ${session?.title ?? "isolated agent"}`}
             projectRoot={root}
             copyKey={sessionId}
+            initialView={reviewing}
             isBusy={isBusy}
             beforeApply={() => stopCliTurn(sessionId)}
             onApplied={(applied, open) => {
@@ -145,7 +159,7 @@ function IsolatedStrip({ sessionId, isBusy }: { sessionId: string; isBusy: boole
               if (open === 0) forgetCopy(sessionId);
               else setVersion((v) => v + 1);
             }}
-            onClose={() => setReviewing(false)}
+            onClose={() => setReviewing(null)}
           />
         </Suspense>
       ) : null}

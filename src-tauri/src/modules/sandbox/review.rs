@@ -134,7 +134,7 @@ fn replace_file(src: &Path, dst: &Path) -> Result<(), String> {
         })
 }
 
-fn copy_dir(project_root: &str, key: &str) -> Result<PathBuf, String> {
+pub(super) fn copy_dir(project_root: &str, key: &str) -> Result<PathBuf, String> {
     let dir = shadow::shadow_dir_keyed(project_root, Some(key))?;
     if !shadow::meta_path(&dir).exists() {
         return Err("This agent has no isolated copy yet.".into());

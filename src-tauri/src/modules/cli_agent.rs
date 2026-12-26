@@ -250,7 +250,7 @@ fn build_command(
 /// write to the real project. A working directory alone does not stop an
 /// absolute path in a shell command.
 #[cfg(target_os = "macos")]
-fn write_protect(cmd: Command, root: &str) -> Result<Command, String> {
+pub(crate) fn write_protect(cmd: Command, root: &str) -> Result<Command, String> {
     use std::os::unix::process::CommandExt;
     // The sandbox compares resolved paths (/tmp is really /private/tmp).
     let root = std::fs::canonicalize(root).map_err(|e| format!("project folder: {e}"))?;
@@ -278,7 +278,7 @@ fn write_protect(cmd: Command, root: &str) -> Result<Command, String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn write_protect(_cmd: Command, _root: &str) -> Result<Command, String> {
+pub(crate) fn write_protect(_cmd: Command, _root: &str) -> Result<Command, String> {
     Err("Isolated subscription agents are only supported on macOS for now.".into())
 }
 

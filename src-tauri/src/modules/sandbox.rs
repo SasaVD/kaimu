@@ -16,6 +16,7 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+pub mod copy_preview;
 pub mod exec;
 pub mod review;
 pub mod shadow;

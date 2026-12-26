@@ -840,6 +840,10 @@ export function createNative(getEnv: () => WorkspaceEnv) {
   /** Applies exactly these entries, or nothing. Resolves with what is left. */
   shadowReviewApply: (projectRoot: string, key: string, entries: ReviewEntry[]) =>
     invoke<ReviewEntry[]>("shadow_review_apply", { projectRoot, key, entries }),
+  /** Runs the site from the copy; resolves with its address once it answers. */
+  copyPreviewStart: (projectRoot: string, key: string, id: string) =>
+    invoke<string>("copy_preview_start", { projectRoot, key, id }),
+  copyPreviewStop: (id: string) => invoke<void>("copy_preview_stop", { id }),
   shadowInstanceDiscard: (projectRoot: string, key: string) =>
     invoke<void>("shadow_instance_discard", { projectRoot, key }),
   gpgListKeys: () =>

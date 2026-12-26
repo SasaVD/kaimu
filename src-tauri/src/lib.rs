@@ -1135,6 +1135,8 @@ app.manage(Mutex::new(None::<fs::env_probe::EnvInventory>));
             net::ai_http_request,
             net::ai_http_stream,
             modules::preview_proxy::preview_proxy_start,
+            modules::sandbox::copy_preview::copy_preview_start,
+            modules::sandbox::copy_preview::copy_preview_stop,
             modules::web_edit::web_write_if_unchanged,
             modules::radio_proxy::radio_proxy_start,
             modules::radio_proxy::radio_proxy_stop,
@@ -1185,6 +1187,7 @@ app.manage(Mutex::new(None::<fs::env_probe::EnvInventory>));
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 modules::reflex::reflex_shutdown();
+                modules::sandbox::copy_preview::stop_all();
                 // Kill every live CLI-agent child (claude-code / codex) so a
                 // closed KAI never orphans them.
                 if let Some(state) = app.try_state::<cli_agent::CliAgentState>() {

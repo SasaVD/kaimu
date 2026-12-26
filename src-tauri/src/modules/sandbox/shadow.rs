@@ -28,6 +28,10 @@ use serde::{Deserialize, Serialize};
 /// reach the real project — surfaced in `ShadowInfo.shared_dirs`.
 const HEAVY_DIRS: &[&str] = &["node_modules"];
 
+/// Written by dev servers and builds. Projects without a .gitignore would
+/// otherwise see these offered as the agent's changes.
+const GENERATED_DIRS: &[&str] = &[".astro", ".next"];
+
 const META_FILE: &str = "kai-shadow.json";
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -267,7 +271,7 @@ fn walk_project_tree(root: &Path, out: &mut HashMap<String, FileStamp>) -> Resul
         .filter_entry(|e| {
             let name = e.file_name();
             let is_dir = e.file_type().is_some_and(|t| t.is_dir());
-            !(is_dir && (name == ".git" || HEAVY_DIRS.iter().any(|d| name == *d)))
+            !(is_dir && (name == ".git" || HEAVY_DIRS.iter().chain(GENERATED_DIRS).any(|d| name == *d)))
                 && name != META_FILE
         })
         .build();
@@ -396,6 +400,7 @@ pub(super) fn write_meta(dir: &Path, meta: &ShadowMeta) -> Result<(), String> {
 /// The meta file marks a live copy, so it goes first: a crash half way must
 /// not leave a copy that looks usable.
 pub(super) fn remove_copy(dir: &Path) -> Result<(), String> {
+    super::copy_preview::stop_in(dir);
     let _ = std::fs::remove_file(meta_path(dir));
     std::fs::remove_dir_all(dir).map_err(|e| e.to_string())
 }
@@ -527,7 +532,7 @@ pub(super) fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String
             // agent git ops stay isolated without re-copying internals twice.
             !e.file_type().is_some_and(|t| t.is_dir() && e.file_name() == ".git")
                 // Heavy dirs already handled above (symlinked or skipped).
-                && !HEAVY_DIRS.iter().any(|d| e.file_name() == *d)
+                && !HEAVY_DIRS.iter().chain(GENERATED_DIRS).any(|d| e.file_name() == *d)
         })
         .build();
     for entry in walker {
@@ -673,7 +678,7 @@ pub async fn shadow_discard(project_root: String) -> Result<(), String> {
         // The meta file is the session marker — clear it FIRST so a crash
         // mid-delete doesn't leave a resumable half-shadow.
         let _ = std::fs::remove_file(meta_path(&dir));
-        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())
+        remove_copy(&dir)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -810,7 +815,7 @@ pub async fn shadow_instance_discard(
     let dir = shadow_dir_keyed(&project_root, Some(&key))?;
     tokio::task::spawn_blocking(move || {
         let _ = std::fs::remove_file(meta_path(&dir));
-        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())
+        remove_copy(&dir)
     })
     .await
     .map_err(|e| e.to_string())?

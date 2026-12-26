@@ -160,6 +160,8 @@ export interface CliTurnDeps {
   abortSignal?: AbortSignal;
   /** KAIMU.md content, sent once per spawned CLI process. */
   designRules?: string;
+  /** Tells an isolated agent where it is; sent the same way. */
+  workspaceNote?: string;
 }
 
 /**
@@ -321,6 +323,7 @@ export async function runCliTurnStream(
 
       if (!driver) {
         turn.text = withDesignRules(turn.text, deps.designRules ?? "");
+        if (deps.workspaceNote) turn.text = `${deps.workspaceNote}\n\n${turn.text}`;
         driver = await CliSessionDriver.start(driverOpts);
         cliDrivers.set(deps.sessionId, driver);
       } else {

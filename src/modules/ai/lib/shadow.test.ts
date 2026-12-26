@@ -1,94 +1,95 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const native = vi.hoisted(() => ({
+  shadowInstanceStatus: vi.fn(),
+  shadowInstanceCreate: vi.fn(),
+  shadowInstanceDiscard: vi.fn(),
+  shadowReview: vi.fn(),
+}));
+vi.mock("./native", () => ({ native }));
+
 import {
-  discardShadow,
-  getShadow,
-  loadShadow,
-  toShadow,
-  fromShadow,
-  _internal,
+  copyNotice,
+  isIsolatedSession,
+  newIsolatedSessionId,
+  openCopy,
+  releaseCopy,
+  withIsolation,
 } from "./shadow";
 
-const REAL = "D:/Code/Proj";
+const ROOT = "/site";
+const real = { getCwd: () => "/site/src", getWorkspaceRoot: () => ROOT };
+const change = { path: "a.astro", kind: "modified", projectHash: "1", copyHash: "2" };
 
-beforeEach(async () => {
-  // Clear resident shadows between tests via discard semantics: the module
-  // keys by real root, so discarding each known root suffices.
-  for (const root of [REAL]) {
-    if (getShadow(root)) await discardShadow(root).catch(() => undefined);
-  }
+beforeEach(() => {
+  vi.resetAllMocks();
+  native.shadowInstanceStatus.mockResolvedValue(null);
+  native.shadowInstanceCreate.mockImplementation(async (_root: string, key: string) => ({
+    shadowRoot: `/copies/${key}`,
+  }));
 });
 
-describe("toShadow / fromShadow translation", () => {
-  it("passes through when no shadow is active", () => {
-    expect(toShadow(`${REAL}/src/a.ts`)).toBe(`${REAL}/src/a.ts`);
-    expect(toShadow("/etc/passwd")).toBe("/etc/passwd");
+describe("which files a session works on", () => {
+  it("leaves ordinary sessions on the real project while isolated ones run", async () => {
+    await openCopy(newIsolatedSessionId(), ROOT);
+    expect(isIsolatedSession("s-abc")).toBe(false);
+    expect(withIsolation("s-abc", real)).toBe(real);
   });
 
-  it("redirects project paths into the shadow", async () => {
-    await createShadowForTest();
-    const shadow = getShadow(REAL);
-    expect(shadow).not.toBeNull();
-    const shadowRoot = shadow!.shadowRoot;
-
-    expect(toShadow(`${REAL}/src/a.ts`)).toBe(`${shadowRoot}/src/a.ts`);
-    expect(toShadow(REAL)).toBe(shadowRoot);
-    // Backslash variants of the same project path redirect too.
-    expect(toShadow(`D:\\Code\\Proj\\src\\a.ts`)).toBe(`${shadowRoot}/src/a.ts`);
-    // Case-insensitive drive/project match.
-    expect(toShadow(`d:/code/proj/x.txt`)).toBe(`${shadowRoot}/x.txt`);
-
-    // NOT redirected: outside the project, home, other drives.
-    expect(toShadow("/etc/passwd")).toBe("/etc/passwd");
-    expect(toShadow("C:/Users/me/.ssh/config")).toBe("C:/Users/me/.ssh/config");
-    expect(toShadow("E:/Other/file.txt")).toBe("E:/Other/file.txt");
-    // Prefix-safety: /ProjX is a different project, not inside.
-    expect(toShadow(`${REAL}X/file.txt`)).toBe(`${REAL}X/file.txt`);
+  it("gives every isolated session its own copy", async () => {
+    const [a, b] = [newIsolatedSessionId(), newIsolatedSessionId()];
+    await Promise.all([openCopy(a, ROOT), openCopy(b, ROOT)]);
+    expect(withIsolation(a, real).getCwd()).toBe(`/copies/${a}`);
+    expect(withIsolation(b, real).getWorkspaceRoot()).toBe(`/copies/${b}`);
   });
 
-  it("fromShadow maps shadow paths back to the real project", async () => {
-    await createShadowForTest();
-    const shadowRoot = getShadow(REAL)!.shadowRoot;
-    expect(fromShadow(`${shadowRoot}/src/a.ts`)).toBe(`${REAL}/src/a.ts`);
-    expect(fromShadow("/etc/passwd")).toBe("/etc/passwd");
-  });
-});
-
-describe("merge report formatting", () => {
-  it("summarizes copied, conflicts, and deletions", async () => {
-    const { formatMergeReport } = await import("./shadow");
-    const text = formatMergeReport({
-      copied: ["a.txt", "b.txt"],
-      conflicts: ["c.txt"],
-      deletedInShadow: ["d.txt"],
-    });
-    expect(text).toContain("2 change(s)");
-    expect(text).toContain("1 conflict");
-    expect(text).toContain("c.txt");
-    expect(text).toContain("d.txt");
+  it("never falls back to the project when the copy cannot be created", async () => {
+    const id = newIsolatedSessionId();
+    native.shadowInstanceCreate.mockRejectedValue(new Error("disk full"));
+    await expect(openCopy(id, ROOT)).rejects.toThrow("disk full");
+    expect(withIsolation(id, real).getCwd()).toBeNull();
+    expect(withIsolation(id, real).getWorkspaceRoot()).toBeNull();
   });
 
-  it("empty report reads as no changes", async () => {
-    const { formatMergeReport } = await import("./shadow");
-    const text = formatMergeReport({ copied: [], conflicts: [], deletedInShadow: [] });
-    expect(text).toContain("Nothing to merge");
+  it("opens an existing copy instead of replacing it", async () => {
+    native.shadowInstanceStatus.mockResolvedValue({ shadowRoot: "/copies/old" });
+    const id = newIsolatedSessionId();
+    await openCopy(id, ROOT);
+    expect(native.shadowInstanceCreate).not.toHaveBeenCalled();
+    expect(withIsolation(id, real).getCwd()).toBe("/copies/old");
   });
 });
 
-// ── helpers ────────────────────────────────────────────────────────────
+describe("deleting an isolated chat", () => {
+  beforeEach(() => native.shadowInstanceStatus.mockResolvedValue({ shadowRoot: "/copies/x" }));
 
-/** Bypass IPC: seed the resident map the way shadowStatus would. */
-async function createShadowForTest(): Promise<void> {
-  const { native } = await import("./native");
-  const orig = native.shadowStatus;
-  (native as { shadowStatus: unknown }).shadowStatus = async () => ({
-    projectRoot: REAL,
-    shadowRoot: "C:/Users/me/.kai/shadow/1234abcd",
-    createdAtMs: 0,
-    sharedDirs: [],
+  it("keeps the copy while it has unapplied changes", async () => {
+    native.shadowReview.mockResolvedValue([change]);
+    const id = newIsolatedSessionId();
+    expect(await releaseCopy(id, ROOT)).toBe(false);
+    expect(native.shadowInstanceDiscard).not.toHaveBeenCalled();
+    expect(copyNotice(id)).toContain("not applied");
   });
-  try {
-    await loadShadow(REAL);
-  } finally {
-    (native as { shadowStatus: unknown }).shadowStatus = orig;
-  }
-}
+
+  it("keeps the copy when it cannot be checked", async () => {
+    native.shadowReview.mockRejectedValue(new Error("unreadable"));
+    expect(await releaseCopy(newIsolatedSessionId(), ROOT)).toBe(false);
+    expect(native.shadowInstanceDiscard).not.toHaveBeenCalled();
+  });
+
+  it("removes a copy with nothing left to apply", async () => {
+    native.shadowReview.mockResolvedValue([]);
+    const id = newIsolatedSessionId();
+    expect(await releaseCopy(id, ROOT)).toBe(true);
+    expect(native.shadowInstanceDiscard).toHaveBeenCalledWith(ROOT, id);
+  });
+});
+
+it("the copy is opened before anything in a turn can run a tool", () => {
+  const src = readFileSync(new URL("./transport.ts", import.meta.url), "utf8");
+  const open = src.indexOf("await openCopy(sessionId");
+  expect(open).toBeGreaterThan(0);
+  expect(open).toBeLessThan(src.indexOf("executeReflexCalls(decision.calls"));
+  expect(open).toBeLessThan(src.indexOf("await runCliTurnStream("));
+});

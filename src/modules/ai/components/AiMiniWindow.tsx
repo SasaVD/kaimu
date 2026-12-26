@@ -36,7 +36,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { SandboxBadge } from "./SandboxBadge";
-import { ShadowStrip, ShadowSessionMenuItem } from "./ShadowStrip";
+import { ShadowStrip } from "./ShadowStrip";
+import { isIsolatedSession } from "../lib/shadow";
+import Shield01Icon from "@hugeicons/core-free-icons/Shield01Icon";
 import { TrustStrip } from "./TrustStrip";
 import { TelegramMonitorMenuItem } from "./TelegramMonitorMenuItem";
 import {
@@ -381,7 +383,7 @@ function Body({
           c.stop();
         }}
       />
-      <ShadowStrip sessionId={sessionId} />
+      <ShadowStrip sessionId={sessionId} isBusy={c.isBusy} />
     </>
   );
 }
@@ -629,7 +631,17 @@ function SessionPicker({ expanded }: { expanded?: boolean }) {
           <HugeiconsIcon icon={Add01Icon} size={12} strokeWidth={1.75} />
           New session
         </DropdownMenuItem>
-        <ShadowSessionMenuItem close={() => setMenuOpen(false)} />
+        <DropdownMenuItem
+          onSelect={() => {
+            newSession({ isolated: true });
+            setTimeout(() => focusInput(null), 50);
+          }}
+          className="gap-2 text-xs"
+          title="A new chat whose agent works in its own copy of the project. You review its changes, then Apply or Discard them. (Fork branches the conversation only.)"
+        >
+          <HugeiconsIcon icon={Shield01Icon} size={12} strokeWidth={1.75} />
+          New isolated agent
+        </DropdownMenuItem>
         <TelegramMonitorMenuItem />
         {sorted.length > 0 ? <DropdownMenuSeparator /> : null}
         {sorted.map((s) => (
@@ -788,6 +800,11 @@ function SessionRow({
             "truncate",
           )}
         >
+          {isIsolatedSession(session.id) ? (
+            <span title="Isolated agent: works in its own copy" className="mr-1 inline-flex align-middle text-primary">
+              <HugeiconsIcon icon={Shield01Icon} size={11} strokeWidth={1.75} />
+            </span>
+          ) : null}
           {session.title || "New chat"}
           {session.pinned ? (
             <span

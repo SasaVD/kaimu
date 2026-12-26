@@ -33,7 +33,7 @@ import {
   isTransientTransportError,
 } from "../lib/dsmlMiddleware";
 import { appendSessionEvent } from "../lib/sessionEvents";
-import { loadShadow, withShadowRedirect } from "../lib/shadow";
+import { isIsolatedSession, withIsolation } from "../lib/shadow";
 import { FileTracker } from "../lib/fileTracker";
 import { type ProviderKeys } from "../lib/keyring";
 import type { LoopDetectionResult } from "../lib/streamGuard";
@@ -215,18 +215,13 @@ export function makeChatSync(
     // tool-result images; drained by runAgentStream's prepareStep. Owned by
     // the IIFE closure so every run of this session shares one queue.
     const pendingToolImages: PendingToolImage[] = [];
-    // Base context from live state, with shadow-session redirection: while
-    // a shadow session is active for this project, tools see the shadow
-    // tree (cwd + workspace root translated). Real paths pass through when
-    // no shadow is active, so behavior is unchanged by default.
+    // An isolated session's tools see its own copy of the project. Every
+    // other session gets the real paths unchanged.
     const base = {
       getCwd: () => deps.live.getCwd(),
       getWorkspaceRoot: () => deps.live.getWorkspaceRoot(),
     };
-    const redirected = withShadowRedirect(base);
-    // Load (don't await) — a shadow created mid-session is picked up on the
-    // next tool call via getShadow, which reads the resident map lazily.
-    void loadShadow(base.getWorkspaceRoot()).catch(() => undefined);
+    const redirected = withIsolation(sessionId, base);
     // All open project runtimes (the group invite tool's roster source):
     // chatStore is a heavy module (deliberately NOT statically imported
     // here — see the header), so the accessor caches the dynamic import's
@@ -252,6 +247,8 @@ export function makeChatSync(
         if (!deps.projectRuntime) return null;
         const root = redirected.getWorkspaceRoot();
         if (!root) return null;
+        // Absolute paths must not lead an isolated agent back to the project.
+        if (isIsolatedSession(sessionId)) return { root, mode: "workspaceOnly" };
         const { loadSandboxMode } = await import("./sandbox");
         const mode = await loadSandboxMode(root, deps.projectRuntime.native);
         return { root, mode };
@@ -356,9 +353,9 @@ export function makeChatSync(
     },
     getLive: () => {
       return {
-        cwd: deps.live.getCwd(),
+        cwd: toolContext.getCwd(),
         terminalPrivate: deps.live.isActiveTerminalPrivate(),
-        workspaceRoot: deps.live.getWorkspaceRoot(),
+        workspaceRoot: toolContext.getWorkspaceRoot(),
         activeFile: null,
       };
     },

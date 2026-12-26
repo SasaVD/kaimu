@@ -207,7 +207,7 @@ describe("source pins — swarm trust boundary", () => {
     expect(src).toMatch(/if \(g\.swarm\) return;/);
   });
 
-  it("member prompt carries the isolated-copy rules + fail-open shared-tree fallback (2026-12-01)", async () => {
+  it("member prompt carries the isolated-copy rules and never falls back to the shared tree", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(
       new URL("./groupChatStore.ts", import.meta.url),
@@ -217,12 +217,10 @@ describe("source pins — swarm trust boundary", () => {
     expect(src).toContain("PRIVATE ISOLATED COPY of the project");
     expect(src).toContain("NEVER run git commit or any state-changing git command");
     expect(src).toContain("Report the files you changed in your reply");
-    // Fail-open fallback keeps the shared-tree discipline when the copy
-    // cannot be created (shadow cap / IO error).
-    expect(src).toContain("SHARED-WORKSPACE RULES (no isolation available)");
-    expect(src).toContain("Stay inside the files your task names");
-    expect(src).toContain("Never edit a file another member is working on");
-    // The isolated copy is created lazily per instance, fail-open, and the
+    // Without a copy the member must not run: no path back to the project.
+    expect(src).not.toContain("SHARED-WORKSPACE RULES");
+    expect(src).not.toContain("shadowRoot ?? swarm.root");
+    // The isolated copy is created lazily per instance, and the
     // key is GROUP-SCOPED (2026-12-01 review: a group-less key let a new
     // swarm silently adopt a dead swarm's copy).
     expect(src).toContain("swarmInstanceKey(g.id, p.projectId)");

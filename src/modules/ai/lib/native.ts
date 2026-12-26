@@ -299,6 +299,14 @@ export type ShadowMergeReport = {
   conflicts: string[];
 };
 
+/** One file an isolated agent changed, with both sides as reviewed. */
+export type ReviewEntry = {
+  path: string;
+  kind: "added" | "modified" | "deleted" | "conflict";
+  projectHash: string | null;
+  copyHash: string | null;
+};
+
 export type MonitorInfo = {
   /** "0"-based index in left-to-right order — the tool's stable selector. */
   id: string;
@@ -827,6 +835,11 @@ export function createNative(getEnv: () => WorkspaceEnv) {
       key,
       dryRun,
     }),
+  shadowReview: (projectRoot: string, key: string) =>
+    invoke<ReviewEntry[]>("shadow_review", { projectRoot, key }),
+  /** Applies exactly these entries, or nothing. Resolves with what is left. */
+  shadowReviewApply: (projectRoot: string, key: string, entries: ReviewEntry[]) =>
+    invoke<ReviewEntry[]>("shadow_review_apply", { projectRoot, key, entries }),
   shadowInstanceDiscard: (projectRoot: string, key: string) =>
     invoke<void>("shadow_instance_discard", { projectRoot, key }),
   gpgListKeys: () =>

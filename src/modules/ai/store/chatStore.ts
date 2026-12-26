@@ -80,7 +80,8 @@ import { auditAppend, AUDIT_KINDS } from "../lib/audit";
 import { isApprovalDenied, noteApprovalDenied } from "../lib/approvalLatch";
 import { isCliApproval, resolveCliApproval } from "../lib/cli/cliApprovals";
 import { appendSessionEvent } from "../lib/sessionEvents";
-import { createShadow, getShadow } from "../lib/shadow";
+import { isIsolatedSession, newIsolatedSessionId, releaseCopy } from "../lib/shadow";
+import { stopCliTurn } from "../lib/cliTurn";
 import {
   disposeSessionToolContext,
   getSessionToolContext,
@@ -413,13 +414,15 @@ type StoreState = {
   sessions: SessionMeta[];
   activeSessionId: string | null;
   hydrateSessions: (workspaceRoot?: string | null, runtime?: import("@/modules/workspace").ProjectRuntime) => Promise<void>;
-  newSession: () => string;
+  /** `isolated`: the agent works in its own copy of the project. */
+  newSession: (opts?: { isolated?: boolean }) => string;
   switchSession: (id: string) => void;
   /** Archive hides a session from the active list without stopping its run
    *  or deleting its transcript. Restoring it makes it the active session. */
   archiveSession: (id: string) => void;
   restoreSession: (id: string) => void;
-  deleteSession: (id: string) => void;
+  /** An isolated agent's chat stays while it has unapplied changes. */
+  deleteSession: (id: string, copyReleased?: boolean) => void;
   renameSession: (id: string, title: string) => void;
   /** Pin/unpin a session. Pinned sessions stack on top of the picker and
    *  stay there (most recent first within the stack) until unpinned. Does
@@ -441,15 +444,6 @@ type StoreState = {
   injectMessage: (id: string, text: string, shouldDeliver?: () => boolean) => Promise<void>;
   /** Fork the current session at a message index, creating a new branch. */
   forkSession: (atMessageIndex: number) => Promise<string | null>;
-  /**
-   * Shadow mode — one user-facing action that starts BOTH isolation axes:
-   * a detached copy of the project files (L3 shadow) and a fork of the
-   * conversation. The agent then edits the copy while the user watches from
-   * the forked thread; Apply/Discard in the strip resolves both. Returns the
-   * new session id, or null when there is no active session / the copy
-   * failed / a shadow is already active for this project.
-   */
-  startShadowMode: () => Promise<string | null>;
   /** Merge a session's messages into another (append source onto target), then
    *  remove the source. Returns true on success. */
   mergeSession: (sourceId: string, targetId: string) => Promise<boolean>;
@@ -2100,8 +2094,8 @@ export const useChatStore = create<StoreState>((set, get) => ({
     }
   },
 
-  newSession: () => {
-    const id = newSessionId();
+  newSession: (opts) => {
+    const id = opts?.isolated ? newIsolatedSessionId() : newSessionId();
     const meta: SessionMeta = {
       id,
       title: "New chat",
@@ -2196,7 +2190,23 @@ export const useChatStore = create<StoreState>((set, get) => ({
     get().switchSession(id);
   },
 
-  deleteSession: (id) => {
+  deleteSession: (id, copyReleased) => {
+    if (isIsolatedSession(id) && !copyReleased) {
+      const root =
+        get().sessions.find((s) => s.id === id)?.workspaceRoot ??
+        get().live?.getWorkspaceRoot?.() ??
+        null;
+      // Nothing may still be writing while the copy is checked and removed.
+      abortRunController(id);
+      chats.get(id)?.stop();
+      void stopCliTurn(id)
+        .then(() => releaseCopy(id, root))
+        .then((released) => {
+          if (released) get().deleteSession(id, true);
+          else get().switchSession(id);
+        });
+      return;
+    }
     resolvedMedia.delete(id);
     clearMediaOverridesForSession(id);
     cancelMediaTasksForSession(id);
@@ -2567,6 +2577,8 @@ export const useChatStore = create<StoreState>((set, get) => ({
       let messages: UIMessage[] = [];
       let newId = "";
       const live = chats.get(activeId)?.messages;
+      // A branch of an isolated agent must not start writing to the project.
+      const forkId = isIsolatedSession(activeId) ? newIsolatedSessionId() : newSessionId();
       if (
         live &&
         atMessageIndex >= 0 &&
@@ -2577,13 +2589,13 @@ export const useChatStore = create<StoreState>((set, get) => ({
         messages = stripIncompleteToolMessages(
           live.slice(0, atMessageIndex + 1),
         );
-        newId = newSessionId();
+        newId = forkId;
         await saveMessages(newId, messages);
         noteSessionRoot(newId, get().live?.getWorkspaceRoot?.() ?? null);
       } else {
         // Chat not resident (shouldn't happen for the displayed session) —
         // fall back to the persisted snapshot.
-        const stored = await forkSessionFromStore(activeId, atMessageIndex);
+        const stored = await forkSessionFromStore(activeId, atMessageIndex, forkId);
         messages = stored.messages;
         newId = stored.newId;
       }
@@ -2612,51 +2624,10 @@ export const useChatStore = create<StoreState>((set, get) => ({
     }
   },
 
-  startShadowMode: async () => {
-    const activeId = get().activeSessionId;
-    const root = get().live?.getWorkspaceRoot?.() ?? null;
-    if (!activeId || !root) return null;
-    // One shadow per project (Rust invariant) — don't double-start.
-    if (getShadow(root)) return null;
-    try {
-      // Files first: if the copy fails, the conversation was never forked and
-      // the user sees one actionable error instead of a half-applied mode.
-      await createShadow(root);
-      // Conversation: fork the FULL history (the user keeps watching the same
-      // thread; the original session stays untouched as the "before" record).
-      const live = chats.get(activeId)?.messages;
-      const source =
-        live && live.length > 0
-          ? live
-          : await loadMessages(activeId).then((m) => m ?? []);
-      const messages = stripIncompleteToolMessages(source);
-      const newId = newSessionId();
-      await saveMessages(newId, messages);
-      noteSessionRoot(newId, get().live?.getWorkspaceRoot?.() ?? null);
-      const meta: SessionMeta = {
-        id: newId,
-        title: "Shadow mode",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        parentId: activeId,
-        forkMessageIndex: Math.max(0, messages.length - 1),
-        workspaceRoot: root,
-        workspaceEnv: getActiveProjectRuntime()?.env,
-      };
-      const next = [meta, ...get().sessions];
-      set({ sessions: next, activeSessionId: newId, agentMeta: IDLE_META });
-      seedMessages.set(newId, messages);
-      persistActiveSessionsList(next);
-      persistActiveSessionId(newId);
-      return newId;
-    } catch (err) {
-      console.error("[startShadowMode] failed:", err);
-      return null;
-    }
-  },
-
   mergeSession: async (sourceId, targetId) => {
     if (sourceId === targetId) return false;
+    // Merging removes the source chat, and with it the way to its copy.
+    if (isIsolatedSession(sourceId)) return false;
     if (!get().sessions.some((s) => s.id === sourceId)) return false;
     if (!get().sessions.some((s) => s.id === targetId)) return false;
 

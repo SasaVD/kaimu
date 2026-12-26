@@ -1904,6 +1904,7 @@ export const ProjectWorkspace = memo(function ProjectWorkspace() {
         <StartPage
           onNewTerminal={() => newTab(inheritedCwdForNewTab())}
           onNewPrivateTerminal={() => newPrivateTab(inheritedCwdForNewTab())}
+          onNewPreview={() => openPreviewTab("")}
           onNewApiTester={() => newApiTesterTab()}
         />
       )}
@@ -2086,6 +2087,7 @@ export const ProjectWorkspace = memo(function ProjectWorkspace() {
             onSelect={handleSelectTab}
             onNew={openNewTab}
             onNewEditor={() => setNewEditorOpen(true)}
+            onNewPreview={() => openPreviewTab("")}
             onNewApiTester={newApiTesterTab}
             onNewPrivate={openNewPrivateTab}
             onClose={handleClose}

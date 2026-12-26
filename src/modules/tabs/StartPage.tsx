@@ -6,6 +6,7 @@ import { SHORTCUTS, getBindingTokens, type ShortcutId } from "@/modules/shortcut
 import { HugeiconsIcon } from "@hugeicons/react";
 import AiChat01Icon from "@hugeicons/core-free-icons/AiChat01Icon";
 import ApiIcon from "@hugeicons/core-free-icons/ApiIcon";
+import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import IncognitoIcon from "@hugeicons/core-free-icons/IncognitoIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import TerminalIcon from "@hugeicons/core-free-icons/TerminalIcon";
@@ -16,6 +17,8 @@ type Props = {
   onNewTerminal: () => void;
   /** Spawn a private terminal tab (hidden from the AI agent). */
   onNewPrivateTerminal: () => void;
+  /** Open a preview tab with an empty address bar. */
+  onNewPreview: () => void;
   /** Spawn an API tester tab. */
   onNewApiTester: () => void;
 };
@@ -43,6 +46,7 @@ function useShortcutLabel(id: ShortcutId): string {
 export function StartPage({
   onNewTerminal,
   onNewPrivateTerminal,
+  onNewPreview,
   onNewApiTester,
 }: Props) {
   const openPanel = useChatStore((s) => s.openPanel);
@@ -52,6 +56,7 @@ export function StartPage({
   const closeMini = useChatStore((s) => s.closeMini);
   const togglePanel = useChatStore((s) => s.togglePanel);
   const newTerminalHint = useShortcutLabel("tab.new");
+  const previewHint = useShortcutLabel("tab.newPreview");
   const chatHint = useShortcutLabel("ai.toggle");
 
   const openChat = useCallback(() => {
@@ -85,6 +90,13 @@ export function StartPage({
         onClick: openChat,
       },
       {
+        key: "preview",
+        label: "Preview",
+        hint: previewHint,
+        icon: Globe02Icon,
+        onClick: onNewPreview,
+      },
+      {
         key: "private",
         label: "Private terminal",
         hint: "",
@@ -99,7 +111,7 @@ export function StartPage({
         onClick: onNewApiTester,
       },
     ],
-    [onNewTerminal, onNewPrivateTerminal, onNewApiTester, openChat, newTerminalHint, chatHint],
+    [onNewTerminal, onNewPreview, onNewPrivateTerminal, onNewApiTester, openChat, newTerminalHint, previewHint, chatHint],
   );
 
   return (

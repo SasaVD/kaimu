@@ -67,6 +67,7 @@ type Props = {
   onSelect: (id: number) => void;
   onNew: () => void;
   onNewEditor: () => void;
+  onNewPreview: () => void;
   onNewApiTester: () => void;
   onNewPrivate: () => void;
   onClose: (id: number) => void;
@@ -399,7 +400,7 @@ export function FileMenu({
           <MenuTile icon={UserMultiple02Icon} label="Agents" desc="Sub-agent registry" onSelect={() => void openSettingsWindow("agents")} />
           <MenuTile icon={SparklesIcon} label="Skills" desc="Reusable agent skills" onSelect={() => void openSettingsWindow("snippets")} />
           <MenuTile icon={PuzzleIcon} label="MCP Servers" desc="External tool servers" onSelect={() => void openSettingsWindow("mcp")} />
-          <MenuTile icon={Shield01Icon} label="Sandbox" desc="Shadow mode" onSelect={() => void openSettingsWindow("sandbox")} />
+          <MenuTile icon={Shield01Icon} label="Sandbox" desc="Isolation" onSelect={() => void openSettingsWindow("sandbox")} />
           <MenuTile icon={LockKeyIcon} label="Security" desc="Approvals & audit" onSelect={() => void openSettingsWindow("security")} />
           <MenuTile icon={LockKeyIcon} label="Vault" desc="Credential secrets" onSelect={() => void openSettingsWindow("vault")} />
           <MenuTile icon={UserGroupIcon} label="Staff" desc="Agents, skills & journals" onSelect={() => void openSettingsWindow("staff")} />
@@ -428,6 +429,7 @@ export function Header({
   onSelect,
   onNew,
   onNewEditor,
+  onNewPreview,
   onNewApiTester,
   onNewPrivate,
   onClose,
@@ -555,6 +557,7 @@ export function Header({
             onSelect={onSelect}
             onNew={onNew}
             onNewEditor={onNewEditor}
+            onNewPreview={onNewPreview}
             onNewApiTester={onNewApiTester}
             onNewPrivate={onNewPrivate}
             onClose={onClose}

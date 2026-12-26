@@ -1068,6 +1068,8 @@ app.manage(Mutex::new(None::<fs::env_probe::EnvInventory>));
             modules::sandbox::shadow::shadow_instance_create,
             modules::sandbox::shadow::shadow_instance_merge,
             modules::sandbox::shadow::shadow_instance_discard,
+            modules::sandbox::review::shadow_review,
+            modules::sandbox::review::shadow_review_apply,
             shell::shell_run_command,
             shell::shell_run_elevated,
             shell::shell_session_open,

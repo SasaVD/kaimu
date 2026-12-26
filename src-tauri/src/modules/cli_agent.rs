@@ -22,9 +22,10 @@
 //! KILL_ON_JOB_CLOSE) and `shell::kill_child_tree` (Unix process group), so a
 //! closed KAI does not orphan CLI children.
 
+use crate::modules::sandbox::shadow::project_of_copy;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -230,9 +231,55 @@ pub(crate) fn resolve_program(program: &str) -> Option<(PathBuf, bool)> {
     resolve_in_dirs(program, &search_dirs())
 }
 
-fn build_command(provider: &str, cwd: Option<&str>, args: &[String]) -> Result<Command, String> {
+fn build_command(
+    provider: &str,
+    cwd: Option<&str>,
+    args: &[String],
+) -> Result<Command, String> {
     let program = program_for(provider)?;
-    build_command_for_program(program, cwd, args)
+    let cmd = build_command_for_program(program, cwd, args)?;
+    // Decided here, not by the caller, so no spawn path can forget it.
+    let project = cwd.map(Path::new).map(project_of_copy).transpose()?.flatten();
+    match project {
+        Some(root) => write_protect(cmd, &root),
+        None => Ok(cmd),
+    }
+}
+
+/// Run a CLI that works in an isolated copy so that nothing it starts can
+/// write to the real project. A working directory alone does not stop an
+/// absolute path in a shell command.
+#[cfg(target_os = "macos")]
+fn write_protect(cmd: Command, root: &str) -> Result<Command, String> {
+    use std::os::unix::process::CommandExt;
+    // The sandbox compares resolved paths (/tmp is really /private/tmp).
+    let root = std::fs::canonicalize(root).map_err(|e| format!("project folder: {e}"))?;
+    let mut param = std::ffi::OsString::from("ROOT=");
+    param.push(&root);
+    let mut wrapped = Command::new("/usr/bin/sandbox-exec");
+    wrapped
+        .arg("-D")
+        .arg(param)
+        .arg("-p")
+        .arg("(version 1)(allow default)(deny file-write* (subpath (param \"ROOT\")))")
+        .arg(cmd.get_program())
+        .args(cmd.get_args())
+        .process_group(0);
+    if let Some(dir) = cmd.get_current_dir() {
+        wrapped.current_dir(dir);
+    }
+    for (key, value) in cmd.get_envs() {
+        match value {
+            Some(value) => wrapped.env(key, value),
+            None => wrapped.env_remove(key),
+        };
+    }
+    Ok(wrapped)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn write_protect(_cmd: Command, _root: &str) -> Result<Command, String> {
+    Err("Isolated subscription agents are only supported on macOS for now.".into())
 }
 
 fn build_command_for_program(program: &str, cwd: Option<&str>, args: &[String]) -> Result<Command, String> {
@@ -542,5 +589,31 @@ mod tests {
         let hit = resolve_in_dirs("claude", std::slice::from_ref(&dir));
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(hit, None);
+    }
+
+    /// Runs the real macOS sandbox: relative and absolute writes, a subshell,
+    /// and the parts the CLI must still be able to do.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn write_protection_covers_the_project_and_nothing_else() {
+        let base = std::env::temp_dir().join(format!("kaimu protect-{}", std::process::id()));
+        let (project, copy) = (base.join("project"), base.join("copy"));
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(&copy).unwrap();
+        std::fs::write(project.join("a.txt"), "old").unwrap();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.current_dir(&copy).env("P", &project).arg("-c").arg(
+            "cat \"$P/a.txt\" > mine.txt; echo x > \"$P/a.txt\"; sh -c 'echo x > ../project/new.txt'; rm \"$P/a.txt\"; true",
+        );
+        let status = write_protect(cmd, &project.to_string_lossy())
+            .unwrap()
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read_to_string(copy.join("mine.txt")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(project.join("a.txt")).unwrap(), "old");
+        assert!(!project.join("new.txt").exists());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

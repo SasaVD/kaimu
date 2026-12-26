@@ -19,6 +19,7 @@
  *    on unmount) - expired ids are ignored by the Rust sweeper.
  */
 
+import { isIsolatedSession } from "@/modules/ai/lib/shadow";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
@@ -271,6 +272,9 @@ const handlers: Record<string, Handler> = {
       throw new Error(
         "cannot delete the active session - activate another session first",
       );
+    }
+    if (isIsolatedSession(sessionId)) {
+      throw new Error("delete an isolated agent's chat in the app, where its changes can be reviewed");
     }
     store.deleteSession(sessionId);
     return { deleted: sessionId };

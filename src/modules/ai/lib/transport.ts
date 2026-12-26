@@ -59,7 +59,7 @@ import {
   getSessionPreferences,
   isMemoChainActiveForSession,
 } from "../store/sessionPreferences";
-import { getShadow } from "./shadow";
+import { isIsolatedSession, isolatedNote, openCopy } from "./shadow";
 import { nativeForContext } from "../tools/context";
 import { workspaceScopeKey } from "@/modules/workspace/env";
 
@@ -229,6 +229,17 @@ export function createContextAwareTransport(deps: Deps) {
     if (cliTurnInFlight(sessionId)) {
       return cliNoopStream();
     }
+    // An isolated agent runs in its own copy or not at all. Before anything
+    // that can execute a tool.
+    if (isIsolatedSession(sessionId)) {
+      try {
+        await openCopy(sessionId, deps.toolContext.getRealWorkspaceRoot?.() ?? null);
+      } catch (e) {
+        return cliMessageStream(
+          `The isolated copy could not be created, so nothing was run: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
     // ── LOCAL REFLEX fast path (kai-reflex on-device) ─────────────────────
     // Short desktop-control prompts ("switch to dark mode", "play groove
     // salad") are classified on-device before ANY model call - cloud API or
@@ -306,6 +317,9 @@ export function createContextAwareTransport(deps: Deps) {
           effectiveSessionAutoApprove(sessionId) === "all",
         abortSignal: effectiveSignal,
         designRules: cliRules?.designRules,
+        workspaceNote: isIsolatedSession(sessionId)
+          ? isolatedNote(deps.toolContext.getRealWorkspaceRoot?.() ?? null)
+          : undefined,
       });
       if (cliStream) {
         return cliStream;
@@ -357,7 +371,12 @@ export function createContextAwareTransport(deps: Deps) {
       void cleanOldCheckpoints(live.workspaceRoot);
       void sweepLegacyCheckpoints(live.workspaceRoot);
     }
-    const envBlock = formatEnvBlock(live);
+    const envBlock = formatEnvBlock(
+      live,
+      isIsolatedSession(sessionId)
+        ? isolatedNote(deps.toolContext.getRealWorkspaceRoot?.() ?? null)
+        : null,
+    );
     // Add smart file context — discover potentially relevant files.
     const lastUserText = extractLastUserText(options.messages);
     const relevantFiles =
@@ -562,15 +581,8 @@ function lastUserMessageIsTextOnly(messages: UIMessage[]): boolean {
   return false;
 }
 
-function formatEnvBlock(live: LiveSnapshot): string | null {
-  const base = formatEnvBlockInner(live);
-  // Shadow session: tools already resolve against the shadow copy — tell
-  // the model so it doesn't warn the user about paths that don't exist in
-  // the real tree, and knows merge/discard is the user's call at the end.
-  const shadow = getShadow(live.workspaceRoot);
-  if (!shadow) return base;
-  const note = `\n<shadow-session>\nYou are working in a DETACHED COPY of the project. Your file/shell tools operate on the copy — edits are NOT in the real project until the user merges. Do not tell the user to check the real tree; the merge prompt appears automatically when they finish.\n</shadow-session>`;
-  return base ? `${base}${note}` : note;
+function formatEnvBlock(live: LiveSnapshot, note: string | null): string | null {
+  return [formatEnvBlockInner(live), note].filter(Boolean).join("\n") || null;
 }
 
 /**

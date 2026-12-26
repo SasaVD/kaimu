@@ -890,6 +890,7 @@ export function newSessionId(): string {
 export async function forkSession(
   sourceId: string,
   atMessageIndex: number,
+  newId = newSessionId(),
 ): Promise<{ newId: string; messages: UIMessage[] }> {
   const source = await loadMessages(sourceId);
   if (!source) throw new Error("source session not found");
@@ -897,7 +898,6 @@ export async function forkSession(
     throw new Error(`invalid message index: ${atMessageIndex}`);
   }
   const forkedMessages = source.slice(0, atMessageIndex + 1);
-  const newId = newSessionId();
   await saveMessages(newId, forkedMessages);
   return { newId, messages: forkedMessages };
 }

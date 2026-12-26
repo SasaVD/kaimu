@@ -13,7 +13,7 @@ const BINARY_SNIFF_BYTES: usize = 8 * 1024;
 /// they display changed on disk. Fire-and-forget — listeners are best
 /// effort and must never fail the write itself. Path is normalized to
 /// forward slashes to match the frontend canonical form.
-fn emit_fs_changed(path: &std::path::Path) {
+pub(crate) fn emit_fs_changed(path: &std::path::Path) {
     let Some(app) = fs_changed_app_handle() else {
         return;
     };

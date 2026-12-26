@@ -68,7 +68,7 @@ pub struct ShadowMergeReport {
 ///   (copy mtime != real mtime), emptying `copied` and failing merges.
 ///   `None` on old metas (serde default) → falls back to the copy stamp.
 #[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq)]
-struct FileStamp {
+pub(super) struct FileStamp {
     size: u64,
     mtime_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,13 +77,13 @@ struct FileStamp {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ShadowMeta {
+pub(super) struct ShadowMeta {
     version: u32,
     project_root: String,
     created_at_ms: u64,
     shared_dirs: Vec<String>,
     /// relative path (forward slashes) → (size, mtime) at create time.
-    inventory: HashMap<String, FileStamp>,
+    pub(super) inventory: HashMap<String, FileStamp>,
 }
 
 // ── Paths ─────────────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ fn key_hash(key: &str) -> u32 {
 /// so several members work in parallel without touching each other or the
 /// real tree. `None` keeps the classic per-project dir byte-identical (no
 /// migration for existing sessions).
-fn shadow_dir_keyed(project_root: &str, key: Option<&str>) -> Result<PathBuf, String> {
+pub(super) fn shadow_dir_keyed(project_root: &str, key: Option<&str>) -> Result<PathBuf, String> {
     let home = dirs::home_dir().ok_or_else(|| "home dir unavailable".to_string())?;
     let base = home.join(crate::modules::identity::APP_HOME_DIR).join("shadow");
     match key {
@@ -131,7 +131,18 @@ fn shadow_dir_keyed(project_root: &str, key: Option<&str>) -> Result<PathBuf, St
     }
 }
 
-fn meta_path(dir: &Path) -> PathBuf {
+/// The real project behind an isolated copy, when `path` is in one. An
+/// unreadable copy is an error: the caller must not treat it as a project.
+pub(crate) fn project_of_copy(path: &Path) -> Result<Option<String>, String> {
+    let home = dirs::home_dir().ok_or("home dir unavailable")?;
+    let base = home.join(crate::modules::identity::APP_HOME_DIR).join("shadow");
+    let Some(name) = path.strip_prefix(&base).ok().and_then(|p| p.components().next()) else {
+        return Ok(None);
+    };
+    read_meta(&base.join(name)).map(|meta| Some(meta.project_root))
+}
+
+pub(super) fn meta_path(dir: &Path) -> PathBuf {
     dir.join(META_FILE)
 }
 
@@ -188,6 +199,40 @@ fn copy_tree(src: &Path, dst: &Path) -> Result<(), String> {
         std::fs::copy(&s, &d).map_err(|e| format!("copy {}: {e}", s.display()))?;
     }
     Ok(())
+}
+
+/// Stamp of a file that is currently the same in the copy and the project.
+pub(super) fn baseline(copy: &Path, project: &Path) -> FileStamp {
+    FileStamp {
+        src_mtime_ms: Some(stamp(project).mtime_ms),
+        ..stamp(copy)
+    }
+}
+
+/// Whether the project's file moved on since the copy was made.
+pub(super) fn project_changed(inv: &FileStamp, project: &Path) -> bool {
+    let now = stamp(project);
+    now.size != inv.size || now.mtime_ms != inv.src_mtime_ms.unwrap_or(inv.mtime_ms)
+}
+
+/// Clone a whole directory copy-on-write (APFS): instant, and writes in the
+/// copy never reach the original. False where the filesystem cannot do it.
+fn clone_dir(src: &Path, dst: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let path = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes());
+        let (Ok(src), Ok(dst)) = (path(src), path(dst)) else {
+            return false;
+        };
+        // SAFETY: both are valid NUL-terminated strings that outlive the call.
+        unsafe { libc::clonefile(src.as_ptr(), dst.as_ptr(), 0) == 0 }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (src, dst);
+        false
+    }
 }
 
 /// Create a symlink that works for the node_modules case on every platform:
@@ -332,10 +377,31 @@ fn compute_merge_plan(
 
 // ── Commands ──────────────────────────────────────────────────────────────
 
-fn read_meta(dir: &Path) -> Result<ShadowMeta, String> {
+pub(super) fn read_meta(dir: &Path) -> Result<ShadowMeta, String> {
     let raw = std::fs::read_to_string(meta_path(dir))
         .map_err(|e| format!("read {}: {e}", meta_path(dir).display()))?;
     serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", meta_path(dir).display()))
+}
+
+pub(super) fn write_meta(dir: &Path, meta: &ShadowMeta) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(meta).map_err(|e| e.to_string())?;
+    std::fs::write(meta_path(dir), json).map_err(|e| e.to_string())
+}
+
+/// The meta file marks a live copy, so it goes first: a crash half way must
+/// not leave a copy that looks usable.
+pub(super) fn remove_copy(dir: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_file(meta_path(dir));
+    std::fs::remove_dir_all(dir).map_err(|e| e.to_string())
+}
+
+/// What the agent changed, compared with the project as it is now.
+pub(super) fn merge_plan(root: &Path, dir: &Path, meta: &ShadowMeta) -> Result<MergePlan, String> {
+    let mut shadow_walk = HashMap::new();
+    walk_project_tree(dir, &mut shadow_walk)?;
+    let mut real_walk = HashMap::new();
+    walk_project_tree(root, &mut real_walk)?;
+    Ok(compute_merge_plan(&meta.inventory, &shadow_walk, &real_walk))
 }
 
 fn info_of(meta: &ShadowMeta, dir: &Path) -> ShadowInfo {
@@ -402,7 +468,9 @@ fn dir_tree_bytes(dir: &Path) -> u64 {
         .parents(true)
         .filter_entry(|e| {
             let is_dir = e.file_type().is_some_and(|t| t.is_dir());
-            !(is_dir && e.file_name() == ".git")
+            let name = e.file_name();
+            // Cloned dependencies take no space of their own.
+            !(is_dir && (name == ".git" || HEAVY_DIRS.iter().any(|d| name == *d)))
         })
         .build();
     let mut total = 0u64;
@@ -414,7 +482,7 @@ fn dir_tree_bytes(dir: &Path) -> u64 {
     total
 }
 
-fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String> {
+pub(super) fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String> {
     // Clear any half-created leftovers from a failed create.
     let _ = std::fs::remove_dir_all(dir);
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
@@ -433,6 +501,7 @@ fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String> {
         let name_str = entry.file_name().to_string_lossy().into_owned();
         if ft.is_dir()
             && HEAVY_DIRS.contains(&name_str.as_str())
+            && !clone_dir(&entry.path(), &dir.join(&name_str))
             && symlink_any(&entry.path(), &dir.join(&name_str)).is_ok()
         {
             shared.push(name_str);
@@ -503,9 +572,7 @@ fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String> {
         // The copy's own stamps are the exact post-copy baseline.
         // src_mtime_ms (see FileStamp) keeps the SOURCE baseline for the
         // user_changed comparison — the real tree was never copied.
-        let mut entry = stamp(&dst);
-        entry.src_mtime_ms = Some(stamp(src).mtime_ms);
-        inventory.insert(rel, entry);
+        inventory.insert(rel, baseline(&dst, src));
     }
 
     // ── 3. .git copied as-is (walker skips it above) so agent git ops are
@@ -523,8 +590,7 @@ fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String> {
         shared_dirs: shared,
         inventory,
     };
-    let json = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
-    std::fs::write(meta_path(dir), json).map_err(|e| e.to_string())?;
+    write_meta(dir, &meta)?;
 
     Ok(info_of(&meta, dir))
 }
@@ -554,12 +620,7 @@ fn merge_inner(root: &Path, dir: &Path, dry_run: bool) -> Result<ShadowMergeRepo
     // enter the plan — "new file" copying them back would clobber the real
     // repo's refs/objects. Agent commits in the shadow do not flow back via
     // the merge; that is a documented L3 limitation.
-    let mut shadow_walk = HashMap::new();
-    walk_project_tree(dir, &mut shadow_walk)?;
-    let mut real_walk = HashMap::new();
-    walk_project_tree(root, &mut real_walk)?;
-
-    let plan = compute_merge_plan(&meta.inventory, &shadow_walk, &real_walk);
+    let plan = merge_plan(root, dir, &meta)?;
 
     if !dry_run {
         for rel in &plan.copied {
@@ -659,6 +720,8 @@ pub async fn shadow_instance_create(
         let parent = dir
             .parent()
             .ok_or_else(|| "shadow dir has no parent".to_string())?;
+        // Missing until the first copy on this machine.
+        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
         let project_prefix = format!("{:08x}-s", project_hash(&project_root));
         let mut aggregate: u64 = 0;
         for entry in std::fs::read_dir(parent).map_err(|e| e.to_string())?.flatten() {
@@ -856,6 +919,13 @@ mod tests {
     #[test]
     fn project_hash_ignores_case_and_separators() {
         assert_eq!(project_hash("D:\\Code\\Proj"), project_hash("d:/code/proj"));
+    }
+
+    #[test]
+    fn a_folder_in_the_copies_area_is_never_mistaken_for_a_project() {
+        assert_eq!(project_of_copy(Path::new("/some/project")), Ok(None));
+        let missing = shadow_dir_keyed("/some/project", Some("no-such-agent")).unwrap();
+        assert!(project_of_copy(&missing.join("src")).is_err());
     }
 
     /// Keyed (swarm-instance) dirs are distinct from the classic project dir

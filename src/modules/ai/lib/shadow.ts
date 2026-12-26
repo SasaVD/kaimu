@@ -1,194 +1,129 @@
 /**
- * Shadow session (Layer 3) — frontend state + path translation.
+ * Isolated agents: a session that works in its own copy of the project.
  *
- * The agent's tools transparently resolve against the SHADOW copy while a
- * shadow session is active:
- *   - `toShadow(abs)`: project paths → shadow paths (identity otherwise)
- *   - `fromShadow(abs)`: inverse, for reporting real paths back to the user
+ * The main agent and the user share the real project. Every isolated session
+ * gets a separate copy, so any number of them can run side by side, and their
+ * changes reach the project only through the user's review.
  *
- * What is redirected (project-tree IO):
- *   - fs tools via ctx.getWorkspaceRoot()/getCwd() (they resolve paths
- *     against the returned root — see toShadowRoot)
- *   - shell commands (cwd param) — commands run with cwd inside the shadow
- *   - grep/glob/search roots
- *
- * What is NOT redirected:
- *   - the user's terminal tabs / file explorer (they see the real tree)
- *   - checkpoint storage, sessions, memory (~/.kai state, keyed by the REAL
- *     project root — state must survive merge/discard)
- *
- * The shadow root is stored per REAL project root so state survives reloads
- * and concurrent sessions on the same project agree.
+ * Isolation is part of the session id. It therefore survives restarts and
+ * cannot be lost by a missed preference load, which would silently point the
+ * agent at the real files.
  */
 
-import type { ShadowInfo } from "./native";
-import { native } from "./native";
-import { collapseDots } from "./sandbox";
+import { type ReviewEntry, type ShadowInfo, native } from "./native";
+import { newSessionId } from "./sessions";
 
-const SEP_RE = /[\\/]/;
+const PREFIX = "s-iso-";
 
-function norm(p: string): string {
-  let s = p.replace(/\\/g, "/");
-  if (s.length > 1 && s.endsWith("/")) s = s.slice(0, -1);
-  return s;
+/** For models. Attached context names files by their path in the real project. */
+export function isolatedNote(projectRoot: string | null): string {
+  return `<isolated-copy>
+You are working in an ISOLATED COPY of the project at "${projectRoot}". Your changes reach the real project only when the user reviews and applies them. Work only inside your working directory: when a path starts with the real project's folder, use the same relative path in your working directory. Do not commit. Finish by listing the files you changed.
+</isolated-copy>`;
 }
 
-/** Active shadows keyed by real project root. */
-const shadows = new Map<string, ShadowInfo>();
+export function newIsolatedSessionId(): string {
+  return newSessionId().replace(/^s-/, PREFIX);
+}
 
-/** Reactive notifications for shadow mutations (create/merge/discard).
- *  The state is a module-resident map, not a store — UI surfaces
- *  (ShadowStrip, the session dropdown) subscribe and re-resolve. */
-type ShadowListener = () => void;
-const listeners = new Set<ShadowListener>();
+export function isIsolatedSession(sessionId: string | null | undefined): boolean {
+  return !!sessionId?.startsWith(PREFIX);
+}
 
-/** Subscribe to shadow state changes. Returns the unsubscribe function. */
-export function onShadowChange(fn: ShadowListener): () => void {
+const copies = new Map<string, ShadowInfo>();
+const opening = new Map<string, Promise<ShadowInfo>>();
+const listeners = new Set<() => void>();
+
+export function onCopyChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);
   };
 }
 
-function emitShadowChange(): void {
-  for (const fn of [...listeners]) {
-    try {
-      fn();
-    } catch {
-      // A broken listener must not fail the mutation.
-    }
-  }
+function changed(): void {
+  for (const fn of [...listeners]) fn();
 }
 
-/** Load the active shadow for a project (idempotent; null when none). */
-export async function loadShadow(
-  projectRoot: string | null | undefined,
-): Promise<ShadowInfo | null> {
-  if (!projectRoot) return null;
-  const key = norm(projectRoot);
-  if (shadows.has(key)) return shadows.get(key) ?? null;
-  try {
-    const info = await native.shadowStatus(projectRoot);
-    if (info) shadows.set(key, info);
+/** The session's copy, created on first use. Rejects when it cannot exist. */
+export async function openCopy(sessionId: string, projectRoot: string | null): Promise<ShadowInfo> {
+  if (!projectRoot) throw new Error("no project is open");
+  const pending = opening.get(sessionId);
+  if (pending) return pending;
+  const open = (async () => {
+    const info =
+      (await native.shadowInstanceStatus(projectRoot, sessionId)) ??
+      (await native.shadowInstanceCreate(projectRoot, sessionId));
+    copies.set(sessionId, info);
+    changed();
     return info;
-  } catch {
-    return null;
+  })();
+  opening.set(sessionId, open);
+  try {
+    return await open;
+  } finally {
+    opening.delete(sessionId);
   }
 }
 
-/** Create a shadow for a project; rejects when one is already active. */
-export async function createShadow(
-  projectRoot: string,
-): Promise<ShadowInfo> {
-  const info = await native.shadowCreate(projectRoot);
-  shadows.set(norm(projectRoot), info);
-  emitShadowChange();
-  return info;
+/** Points an isolated session's paths at its copy; others pass through. */
+export function withIsolation<
+  T extends { getCwd(): string | null; getWorkspaceRoot(): string | null },
+>(sessionId: string, base: T): T {
+  if (!isIsolatedSession(sessionId)) return base;
+  // Null until the copy is open: never fall back to the real project.
+  const root = () => copies.get(sessionId)?.shadowRoot ?? null;
+  return { ...base, getCwd: root, getWorkspaceRoot: root };
 }
 
-/** Get the resident shadow for a project (no IPC). */
-export function getShadow(projectRoot: string | null | undefined): ShadowInfo | null {
-  if (!projectRoot) return null;
-  return shadows.get(norm(projectRoot)) ?? null;
-}
-
-/** True when `abs` is inside the real project tree (case-insensitive on win).
- *  Dot-collapses both sides first (see sandbox.ts collapseDots, 2026-12-07
- *  swarm review) — a raw `..` segment in the path must not defeat the prefix
- *  match. */
-function isWithin(abs: string, root: string): boolean {
-  const a = collapseDots(norm(abs));
-  const r = collapseDots(norm(root));
-  const al = a.toLowerCase();
-  const rl = r.toLowerCase();
-  return al === rl || al.startsWith(`${rl}/`);
-}
+/** Why a chat could not be deleted, shown in its strip. */
+const notices = new Map<string, string>();
+export const copyNotice = (sessionId: string): string => notices.get(sessionId) ?? "";
 
 /**
- * Map a filesystem path into the shadow when a shadow session is active and
- * the path is inside the project. Everything else passes through unchanged.
+ * Makes room for deleting the chat: removes its copy unless that would lose
+ * work. False means the chat has to stay.
  */
-export function toShadow(abs: string): string {
-  for (const [realRoot, info] of shadows) {
-    if (isWithin(abs, realRoot)) {
-      const rel = norm(abs).slice(norm(realRoot).length);
-      return norm(info.shadowRoot) + rel;
+export async function releaseCopy(
+  sessionId: string,
+  projectRoot: string | null,
+): Promise<boolean> {
+  let reason: string;
+  try {
+    if (!projectRoot) throw new Error("its project is not known");
+    const open = await pendingChanges(sessionId, projectRoot);
+    if (open.length === 0) {
+      await discardCopy(sessionId, projectRoot);
+      return true;
     }
+    reason = "This chat has changes you have not applied. Review or discard them, then delete it.";
+  } catch (e) {
+    reason = `The chat was kept because its copy could not be checked: ${e instanceof Error ? e.message : String(e)}`;
   }
-  return abs;
+  notices.set(sessionId, reason);
+  changed();
+  return false;
 }
 
-/** Inverse of {@link toShadow} — shadow paths → real paths (for reporting). */
-export function fromShadow(abs: string): string {
-  for (const [realRoot, info] of shadows) {
-    if (isWithin(abs, info.shadowRoot)) {
-      const rel = norm(abs).slice(norm(info.shadowRoot).length);
-      return norm(realRoot) + rel;
-    }
-  }
-  return abs;
-}
-
-/**
- * Redirection wrapper for ToolContext: routes the tool-visible cwd and
- * workspace root into the shadow when active. Applies AFTER the underlying
- * live-context getters resolve.
- */
-export function withShadowRedirect<T extends { getCwd(): string | null; getWorkspaceRoot(): string | null }>(base: T): T {
-  return {
-    ...base,
-    getCwd(): string | null {
-      const c = base.getCwd();
-      return c == null ? null : toShadow(c);
-    },
-    getWorkspaceRoot(): string | null {
-      const r = base.getWorkspaceRoot();
-      return r == null ? null : toShadow(r);
-    },
-  };
-}
-
-/** Merge (dryRun) → returns the report; a real merge clears the shadow. */
-export async function mergeShadow(
+/** Changes waiting for review. Empty when the session has no copy. */
+export async function pendingChanges(
+  sessionId: string,
   projectRoot: string,
-  dryRun: boolean,
-): Promise<import("./native").ShadowMergeReport> {
-  const report = await native.shadowMerge(projectRoot, dryRun);
-  if (!dryRun) {
-    shadows.delete(norm(projectRoot));
-    emitShadowChange();
+): Promise<ReviewEntry[]> {
+  if (!(await native.shadowInstanceStatus(projectRoot, sessionId))) return [];
+  return native.shadowReview(projectRoot, sessionId);
+}
+
+/** Call after the copy was applied in full or thrown away. */
+export function forgetCopy(sessionId: string): void {
+  copies.delete(sessionId);
+  notices.delete(sessionId);
+  changed();
+}
+
+export async function discardCopy(sessionId: string, projectRoot: string): Promise<void> {
+  if (await native.shadowInstanceStatus(projectRoot, sessionId)) {
+    await native.shadowInstanceDiscard(projectRoot, sessionId);
   }
-  return report;
+  forgetCopy(sessionId);
 }
-
-/** Discard the shadow copy entirely. */
-export async function discardShadow(projectRoot: string): Promise<void> {
-  await native.shadowDiscard(projectRoot);
-  shadows.delete(norm(projectRoot));
-  emitShadowChange();
-}
-
-export function shadowActiveFor(projectRoot: string | null | undefined): boolean {
-  return getShadow(projectRoot) != null;
-}
-
-/** Format a merge report as a user-readable summary (chat-friendly). */
-export function formatMergeReport(
-  r: import("./native").ShadowMergeReport,
-): string {
-  const lines: string[] = [];
-  if (r.copied.length) lines.push(`Applied ${r.copied.length} change(s).`);
-  if (r.conflicts.length) {
-    lines.push(`${r.conflicts.length} conflict(s) — files changed in BOTH the shadow and the real project were left untouched:`);
-    for (const c of r.conflicts.slice(0, 10)) lines.push(`  - ${c}`);
-    if (r.conflicts.length > 10) lines.push(`  … and ${r.conflicts.length - 10} more`);
-  }
-  if (r.deletedInShadow.length) {
-    lines.push(`${r.deletedInShadow.length} file(s) deleted in the shadow remain in the project (listed, not auto-deleted):`);
-    for (const d of r.deletedInShadow.slice(0, 10)) lines.push(`  - ${d}`);
-    if (r.deletedInShadow.length > 10) lines.push(`  … and ${r.deletedInShadow.length - 10} more`);
-  }
-  return lines.join("\n") || "Nothing to merge — no changes in the shadow.";
-}
-
-export const _internal = { SEP_RE, isWithin };

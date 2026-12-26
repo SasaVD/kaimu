@@ -39,6 +39,7 @@ type Props = {
   onSelect: (id: number) => void;
   onNew: () => void;
   onNewEditor: () => void;
+  onNewPreview: () => void;
   onNewApiTester: () => void;
   onNewPrivate: () => void;
   onClose: (id: number) => void;
@@ -63,6 +64,7 @@ export function TabBar({
   onSelect,
   onNew,
   onNewEditor,
+  onNewPreview,
   onNewApiTester,
   onNewPrivate,
   onClose,
@@ -513,6 +515,13 @@ export function TabBar({
               <span className="flex-1">Editor</span>
               <span className="text-xs text-muted-foreground">
                 {fmtShortcut(MOD_KEY, "E")}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onNewPreview()}>
+              <HugeiconsIcon icon={Globe02Icon} size={14} strokeWidth={1.75} />
+              <span className="flex-1">Preview</span>
+              <span className="text-xs text-muted-foreground">
+                {fmtShortcut(MOD_KEY, "P")}
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onNewPrivate()}>

@@ -39,6 +39,7 @@ import { isWorkspaceTrusted } from "@/modules/workspace/workspaceTrust";
 import { registerProjectRuntime, setProjectLive, setProjectActiveSession, projectIdForSession, stopSession } from "@/modules/ai/store/chatStore";
 import { setSessionPreferences } from "@/modules/ai/store/sessionPreferences";
 import { native } from "@/modules/ai/lib/native";
+import { useSubscriptionCli } from "@/modules/ai/lib/useSubscriptionCli";
 import { WorkspaceActivationGate } from "./workspaceActivation";
 import {
   AiDiffStack,
@@ -655,9 +656,12 @@ export const ProjectWorkspace = memo(function ProjectWorkspace() {
   const hasLocalModel =
     openaiCompatibleBaseURL.trim().length > 0 &&
     openaiCompatibleModelId.trim().length > 0;
-  const hasComposer = hasAnyKey(apiKeys) || hasLocalModel;
+  const hasProvider = hasAnyKey(apiKeys) || hasLocalModel;
 
   const [keysLoaded, setKeysLoaded] = useState(false);
+  const prefsReady = usePreferencesStore((s) => s.hydrated);
+  const hasSubscriptionCli = useSubscriptionCli(keysLoaded && prefsReady, hasProvider);
+  const hasComposer = hasProvider || hasSubscriptionCli;
   const keyRetryRef = useRef(0);
   useEffect(() => {
     let alive = true;

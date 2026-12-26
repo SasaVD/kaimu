@@ -294,4 +294,19 @@ mod tests {
         assert_eq!(f.read(dep), "old");
         assert!(f.review().is_empty());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn sockets_in_the_project_or_in_git_do_not_stop_the_copy() {
+        use std::os::unix::net::UnixListener;
+        // Socket paths have a short limit, so not the system temp folder.
+        let f = Fixture(PathBuf::from(format!("/tmp/kaimu-sock-{}", std::process::id())));
+        std::fs::create_dir_all(f.project().join(".git")).unwrap();
+        std::fs::write(f.project().join("a.txt"), "old").unwrap();
+        let _app = UnixListener::bind(f.project().join("app.sock")).unwrap();
+        let _git = UnixListener::bind(f.project().join(".git/fsmonitor.ipc")).unwrap();
+        shadow::create_inner(&f.project(), &f.copy()).unwrap();
+        assert!(f.copy().join("a.txt").exists() && !f.copy().join("app.sock").exists());
+        assert!(f.review().is_empty());
+    }
 }

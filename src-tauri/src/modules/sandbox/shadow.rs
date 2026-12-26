@@ -196,6 +196,10 @@ fn copy_tree(src: &Path, dst: &Path) -> Result<(), String> {
             copy_tree(&s, &d)?;
             continue;
         }
+        // Sockets and pipes: git's file monitor keeps one in .git.
+        if !ft.is_file() {
+            continue;
+        }
         std::fs::copy(&s, &d).map_err(|e| format!("copy {}: {e}", s.display()))?;
     }
     Ok(())
@@ -278,7 +282,8 @@ fn walk_project_tree(root: &Path, out: &mut HashMap<String, FileStamp>) -> Resul
         if ft.is_symlink() {
             continue;
         }
-        if ft.is_dir() {
+        // Directories, and sockets or pipes, which cannot be copied.
+        if !ft.is_file() {
             continue;
         }
         let rel = entry
@@ -550,7 +555,10 @@ pub(super) fn create_inner(root: &Path, dir: &Path) -> Result<ShadowInfo, String
             symlink_any(&target, &dst).map_err(|e| format!("link {}: {e}", dst.display()))?;
             continue;
         }
-        // Regular file.
+        // Sockets and pipes belong to a running process, not to the project.
+        if !ft.is_file() {
+            continue;
+        }
         let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
         total_bytes += size;
         if total_bytes > MAX_TREE_BYTES {
@@ -748,7 +756,9 @@ pub async fn shadow_instance_create(
         // either the copy exists complete with its meta file, or not at all.
         let tmp = dir.with_extension("tmp-create");
         let _ = std::fs::remove_dir_all(&tmp);
-        create_inner(&root, &tmp)?;
+        create_inner(&root, &tmp).inspect_err(|_| {
+            let _ = std::fs::remove_dir_all(&tmp);
+        })?;
         std::fs::rename(&tmp, &dir).map_err(|e| {
             let _ = std::fs::remove_dir_all(&tmp);
             format!("publish isolated copy: {e}")
